@@ -8,66 +8,148 @@ import lombok.Setter;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.LinkedHashSet;
+import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
 
+/** Bảng nguoiDung (khóa chính idNguoiDung). */
 @Getter @Setter @NoArgsConstructor
-@Entity @Table(name = "NguoiDung")
+@Entity @Table(name = "nguoiDung")
 @AttributeOverride(name = "id", column = @Column(name = "idNguoiDung"))
 public class NguoiDung extends BaseEntity {
+    /** soDienThoai là NOT NULL + UNIQUE: tài khoản chưa có số dùng giá trị tạm bắt đầu bằng tiền tố này. */
+    public static final String TIEN_TO_SDT_TAM = "~";
 
-    @Column(name = "AnhNguoiDung")
+    @Column(name = "anhNguoiDung", length = 255)
     private String anhNguoiDung;
 
-    @Column(name = "Email", unique = true, length = 254)
-    private String email;
+    @Column(name = "tenGianHang")
+    private String tenGianHang;
 
-    @Column(name = "MatKhauHash", length = 100)
-    private String matKhauHash;
+    @Column(name = "diaChiChiTiet")
+    private String diaChiChiTiet;
 
-    @Column(name = "GoogleSubject", length = 255, unique = true)
-    private String googleSubject;
+    @Column(name = "gioiThieu")
+    private String gioiThieu;
 
-    @ManyToMany(fetch = FetchType.LAZY)
-    @JoinTable(name = "NguoiDung_VaiTro", joinColumns = @JoinColumn(name = "idNguoiDung"), inverseJoinColumns = @JoinColumn(name = "idVaiTro"))
-    private java.util.Set<VaiTro> vaiTros = new java.util.LinkedHashSet<>();
-
-    // int? trong C# -> cho phép null
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "IdThanhPho")
+    @JoinColumn(name = "idThanhPho")
     private ThanhPho thanhPho;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "IdPhuongXa")
+    @JoinColumn(name = "idPhuongXa")
     private PhuongXa phuongXa;
 
-    @Column(name = "HoTen", nullable = false, length = 150)
+    @Column(name = "hoTen", nullable = false, length = 255)
     private String hoTen = "";
 
-    @Column(name = "SoDienThoai", nullable = false, length = 20)
+    @Column(name = "soDienThoai", nullable = false, length = 20, unique = true)
     private String soDienThoai = "";
 
-    @Column(name = "NgaySinh", nullable = false)
-    private LocalDate ngaySinh;
+    /** Cột datetime2 trong DB; API dùng LocalDate qua getter/setter bên dưới. */
+    @Column(name = "ngaySinh", nullable = false)
+    private LocalDateTime ngaySinh;
 
-    @Column(name = "GioiTinh", nullable = false, length = 20)
+    @Column(name = "gioiTinh", nullable = false, length = 20)
     private String gioiTinh = "";
 
-    @Column(name = "LuotDang", nullable = false)
+    @Column(name = "luotDang", nullable = false)
     private int luotDang;
 
-    @Column(name = "LuotDay", nullable = false)
+    @Column(name = "luotDay", nullable = false)
     private int luotDay;
 
-    @Column(name = "NgayTao", nullable = false, updatable = false)
+    @Column(name = "ngayTao", nullable = false, updatable = false)
     private LocalDateTime ngayTao;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "TrangThai", nullable = false, length = 20)
+    @Convert(converter = TrangThaiNguoiDung.DbConverter.class)
+    @Column(name = "trangThai", nullable = false, length = 50)
     private TrangThaiNguoiDung trangThai = TrangThaiNguoiDung.HOAT_DONG;
+
+    @Column(name = "userName", length = 255, unique = true)
+    private String userName;
+
+    @Column(name = "normalizedUserName", length = 256)
+    private String normalizedUserName;
+
+    @Column(name = "email", nullable = false, length = 255, unique = true)
+    private String email;
+
+    @Column(name = "normalizedEmail", length = 256)
+    private String normalizedEmail;
+
+    @Column(name = "emailConfirmed", nullable = false)
+    private boolean emailConfirmed;
+
+    /** Hash BCrypt của mật khẩu (null với tài khoản chỉ đăng nhập Google). */
+    @Column(name = "passWord", length = 255)
+    private String matKhauHash;
+
+    @Column(name = "securityStamp")
+    private String securityStamp;
+
+    @Column(name = "concurrencyStamp")
+    private String concurrencyStamp;
+
+    @Column(name = "phoneNumber")
+    private String phoneNumber;
+
+    @Column(name = "phoneNumberConfirmed", nullable = false)
+    private boolean phoneNumberConfirmed;
+
+    @Column(name = "twoFactorEnabled", nullable = false)
+    private boolean twoFactorEnabled;
+
+    @Column(name = "lockoutEnabled", nullable = false)
+    private boolean lockoutEnabled = true;
+
+    @Column(name = "accessFailedCount", nullable = false)
+    private int accessFailedCount;
+
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(name = "nguoiDung_vaiTro",
+            joinColumns = @JoinColumn(name = "userId"),
+            inverseJoinColumns = @JoinColumn(name = "roleId"))
+    private Set<VaiTro> vaiTros = new LinkedHashSet<>();
+
+    public LocalDate getNgaySinh() {
+        return ngaySinh == null ? null : ngaySinh.toLocalDate();
+    }
+
+    public void setNgaySinh(LocalDate value) {
+        this.ngaySinh = value == null ? null : value.atStartOfDay();
+    }
+
+    /** true nếu người dùng đã có số điện thoại thật (không phải giá trị tạm). */
+    public boolean coSoDienThoai() {
+        return soDienThoai != null && !soDienThoai.isBlank() && !soDienThoai.startsWith(TIEN_TO_SDT_TAM);
+    }
+
+    /** Giá trị tạm duy nhất (≤ 20 ký tự) cho tài khoản chưa có số điện thoại, ví dụ đăng nhập Google. */
+    public static String taoSoDienThoaiTam() {
+        return TIEN_TO_SDT_TAM + UUID.randomUUID().toString().replace("-", "").substring(0, 19);
+    }
 
     @PrePersist
     void truocKhiLuu() {
-        if (ngayTao == null) {
-            ngayTao = LocalDateTime.now();
+        if (ngayTao == null) ngayTao = LocalDateTime.now();
+        if (securityStamp == null) securityStamp = UUID.randomUUID().toString().toUpperCase(Locale.ROOT);
+        dongBoTruongChuanHoa();
+    }
+
+    @PreUpdate
+    void truocKhiCapNhat() {
+        dongBoTruongChuanHoa();
+    }
+
+    private void dongBoTruongChuanHoa() {
+        if (email != null) {
+            email = email.trim().toLowerCase(Locale.ROOT);
+            normalizedEmail = email.toUpperCase(Locale.ROOT);
+            if (userName == null || userName.isBlank()) userName = email;
         }
+        if (userName != null) normalizedUserName = userName.toUpperCase(Locale.ROOT);
+        concurrencyStamp = UUID.randomUUID().toString();
     }
 }

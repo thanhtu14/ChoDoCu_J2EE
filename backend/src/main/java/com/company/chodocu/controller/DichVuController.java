@@ -81,7 +81,7 @@ public class DichVuController {
                 service.getLuotDay(), service.getLuotDang(), service.getNgayTao(), service.getTrangThai());
     }
 
-    public record DichVuRequest(@NotBlank @Size(max = 150) String tenDichVu, @DecimalMin("0.0") BigDecimal gia,
+    public record DichVuRequest(@NotBlank @Size(max = 255) String tenDichVu, @DecimalMin("0.0") BigDecimal gia,
             @Min(0) int thoiGianDichVu, @Min(0) int luotDay, @Min(0) int luotDang) {
     }
 

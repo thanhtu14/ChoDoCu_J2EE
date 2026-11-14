@@ -9,37 +9,35 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Getter @Setter @NoArgsConstructor
-@Entity @Table(name = "DichVu")
+@Entity @Table(name = "dichVu")
 @AttributeOverride(name = "id", column = @Column(name = "idDichVu"))
 public class DichVu extends BaseEntity {
 
-    @Column(name = "TenDichVu", nullable = false, length = 150)
+    @Column(name = "tenDichVu", nullable = false, length = 255)
     private String tenDichVu = "";
 
-    @Column(name = "Gia", nullable = false, precision = 18, scale = 2)
+    @Column(name = "gia", nullable = false, precision = 18, scale = 2)
     private BigDecimal gia = BigDecimal.ZERO;
 
-    // Số ngày hiệu lực
-    @Column(name = "ThoiGianDichVu", nullable = false)
+    /** Số ngày hiệu lực. */
+    @Column(name = "thoiGianDichVu", nullable = false)
     private int thoiGianDichVu;
 
-    @Column(name = "LuotDay", nullable = false)
+    @Column(name = "luotDay", nullable = false)
     private int luotDay;
 
-    @Column(name = "LuotDang", nullable = false)
+    @Column(name = "luotDang", nullable = false)
     private int luotDang;
 
-    @Column(name = "NgayTao", nullable = false, updatable = false)
+    @Column(name = "ngayTao", nullable = false, updatable = false)
     private LocalDateTime ngayTao;
 
-    // Giữ kiểu String như model C# (mặc định "HoatDong")
-    @Column(name = "TrangThai", nullable = false, length = 20)
+    /** HoatDong / NgungHoatDong. */
+    @Column(name = "trangThai", nullable = false, length = 50)
     private String trangThai = "HoatDong";
 
     @PrePersist
     void truocKhiLuu() {
-        if (ngayTao == null) {
-            ngayTao = LocalDateTime.now();
-        }
+        if (ngayTao == null) ngayTao = LocalDateTime.now();
     }
 }

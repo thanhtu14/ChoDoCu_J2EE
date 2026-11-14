@@ -9,14 +9,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Getter @Setter @NoArgsConstructor
-@Entity @Table(name = "ThanhPho")
+@Entity @Table(name = "thanhPho")
 @AttributeOverride(name = "id", column = @Column(name = "idThanhPho"))
 public class ThanhPho extends BaseEntity {
 
-    @Column(name = "TenThanhPho", nullable = false, length = 150)
+    @Column(name = "tenThanhPho", nullable = false, length = 255, unique = true)
     private String tenThanhPho = "";
 
-    // Phía ngược lại của PhuongXa.thanhPho (không sở hữu khóa ngoại)
     @OneToMany(mappedBy = "thanhPho")
     private List<PhuongXa> phuongXa = new ArrayList<>();
 }

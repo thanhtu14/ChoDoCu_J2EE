@@ -43,12 +43,12 @@ public class AccountSecurityService {
         if(user.getEmail()==null||user.getEmail().isBlank()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Tài khoản chưa có email để nhận mã.");
         if(phone.equals(user.getSoDienThoai())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Số điện thoại mới trùng với số hiện tại.");
         if(users.existsBySoDienThoai(phone)) throw new ResponseStatusException(HttpStatus.CONFLICT,"Số điện thoại đã được sử dụng.");
-        var previous=tokens.findFirstByIdNguoiDungAndLoaiOrderByIdDesc(userId,PHONE);
+        var previous=tokens.tim(userId,PHONE);
         if(previous.isPresent() && previous.get().getNgayTao().plusSeconds(60).isAfter(Instant.now())) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"Vui lòng đợi 60 giây trước khi gửi lại mã.");
         String code=String.format("%06d",RANDOM.nextInt(1_000_000));
-        MaXacThuc token=new MaXacThuc(); token.setIdNguoiDung(userId); token.setLoai(PHONE); token.setMaHash(hash(userId,PHONE,code)); token.setDuLieu(phone);
-        token.setNgayTao(Instant.now()); token.setNgayHetHan(Instant.now().plus(Duration.ofMinutes(10)));
-        tokens.deleteByIdNguoiDungAndLoai(userId,PHONE); tokens.save(token);
+        MaXacThuc token=previous.orElseGet(()->MaXacThuc.moi(userId,PHONE));
+        token.capNhat(hash(userId,PHONE,code),phone,Instant.now(),Instant.now().plus(Duration.ofMinutes(10)));
+        token=tokens.save(token);
         try { email.guiMaDoiSo(user.getEmail(),user.getHoTen(),phone,code); }
         catch(RuntimeException ex){ tokens.delete(token); throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Chưa gửi được email xác nhận. Vui lòng thử lại sau."); }
     }
@@ -63,7 +63,7 @@ public class AccountSecurityService {
     public HoSoNguoiDungResponse capNhatHoSo(Integer userId, CapNhatHoSoRequest request){
         NguoiDung user=layUser(userId);
         String phone=request.soDienThoai()==null?null:request.soDienThoai().trim();
-        if((user.getSoDienThoai()==null||user.getSoDienThoai().isBlank())&&phone!=null&&!phone.isBlank()){
+        if(!user.coSoDienThoai()&&phone!=null&&!phone.isBlank()){
             if(users.existsBySoDienThoai(phone)) throw new ResponseStatusException(HttpStatus.CONFLICT,"Số điện thoại đã được sử dụng.");
             user.setSoDienThoai(phone);
         }
@@ -90,10 +90,10 @@ public class AccountSecurityService {
 
     @Transactional
     public NguoiDung xacNhanDoiSo(Integer userId,XacNhanDoiSoDienThoaiRequest r){
-        String phone=chuanHoaSo(r.soDienThoaiMoi()); MaXacThuc token=tokens.findFirstByIdNguoiDungAndLoaiOrderByIdDesc(userId,PHONE).orElseThrow(()->maKhongHopLe());
+        String phone=chuanHoaSo(r.soDienThoaiMoi()); MaXacThuc token=tokens.tim(userId,PHONE).orElseThrow(()->maKhongHopLe());
         if(token.getNgayHetHan().isBefore(Instant.now())||!phone.equals(token.getDuLieu())) throw maKhongHopLe();
         if(!MessageDigest.isEqual(token.getMaHash().getBytes(StandardCharsets.UTF_8),hash(userId,PHONE,r.maXacNhan()).getBytes(StandardCharsets.UTF_8))){
-            token.setSoLanSai(token.getSoLanSai()+1);
+            token.tangSoLanSai();
             if(token.getSoLanSai()>=5)tokens.delete(token);else tokens.save(token);
             return null;
         }
@@ -116,11 +116,11 @@ public class AccountSecurityService {
     public void quenMatKhau(QuenMatKhauRequest r){
         var found=users.findByEmailIgnoreCase(r.email().trim()); if(found.isEmpty()||found.get().getTrangThai()!=TrangThaiNguoiDung.HOAT_DONG) return;
         NguoiDung user=found.get(); String raw=java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes(32));
-        var previous=tokens.findFirstByIdNguoiDungAndLoaiOrderByIdDesc(user.getId(),RESET);
+        var previous=tokens.tim(user.getId(),RESET);
         if(previous.isPresent()&&previous.get().getNgayTao().plusSeconds(60).isAfter(Instant.now()))return;
-        MaXacThuc token=new MaXacThuc();token.setIdNguoiDung(user.getId());token.setLoai(RESET);token.setMaHash(hash(user.getId(),RESET,raw));
-        token.setNgayTao(Instant.now());token.setNgayHetHan(Instant.now().plus(Duration.ofMinutes(30)));
-        tokens.deleteByIdNguoiDungAndLoai(user.getId(),RESET);tokens.save(token);
+        MaXacThuc token=previous.orElseGet(()->MaXacThuc.moi(user.getId(),RESET));
+        token.capNhat(hash(user.getId(),RESET,raw),null,Instant.now(),Instant.now().plus(Duration.ofMinutes(30)));
+        token=tokens.save(token);
         try {email.guiLienKetDatLaiMatKhau(user.getEmail(),user.getHoTen(),raw);}
         catch(RuntimeException ex){tokens.delete(token); /* Always return the same result to avoid disclosing registered emails. */}
     }
@@ -129,9 +129,9 @@ public class AccountSecurityService {
     public void datLaiMatKhau(DatLaiMatKhauRequest r){
         NguoiDung user=users.findByEmailIgnoreCase(r.email().trim()).orElseThrow(()->resetTokenInvalid());
         if(user.getTrangThai()!=TrangThaiNguoiDung.HOAT_DONG)throw resetTokenInvalid();
-        MaXacThuc token=tokens.findFirstByIdNguoiDungAndLoaiOrderByIdDesc(user.getId(),RESET).orElseThrow(()->resetTokenInvalid());
+        MaXacThuc token=tokens.tim(user.getId(),RESET).orElseThrow(()->resetTokenInvalid());
         if(token.getNgayHetHan().isBefore(Instant.now())||!MessageDigest.isEqual(token.getMaHash().getBytes(StandardCharsets.UTF_8),hash(user.getId(),RESET,r.token()).getBytes(StandardCharsets.UTF_8))) throw resetTokenInvalid();
-        user.setMatKhauHash(encoder.encode(r.matKhauMoi()));users.save(user);tokens.deleteByIdNguoiDungAndLoai(user.getId(),RESET);
+        user.setMatKhauHash(encoder.encode(r.matKhauMoi()));users.save(user);tokens.delete(token);
     }
 
     private NguoiDung layUser(Integer id){return users.findById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Không tìm thấy người dùng."));}

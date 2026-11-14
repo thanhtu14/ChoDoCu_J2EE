@@ -109,16 +109,10 @@ public class BaiDangController {
     }
 
     private BaiDangResponse toDto(BaiDang post) {
-        List<String> images = post.getAnhSanPhams().stream().map(image -> image.getDuongDan()).toList();
         return new BaiDangResponse(post.getId(), post.getTieuDe(), post.getNoiDung(), post.getSanPham().getTenSanPham(),
                 post.getSanPham().getGiaTien(), post.getDiaChi(), post.getDiaChiChiTiet(), post.getNgayDang(),
-                switch (post.getTrangThai()) {
-                    case DA_DUYET -> "DaDuyet";
-                    case CHO_DUYET -> "ChoDuyet";
-                    case TU_CHOI -> "TuChoi";
-                    case DA_AN -> "DaAn";
-                }, post.getNguoiDang().getId(),
-                post.getNguoiDang().getHoTen(), post.getDanhMuc().getTenDanhMuc(), post.getThanhPho().getTenThanhPho(), images);
+                post.getTrangThai().getMa(), post.getNguoiDang().getId(),
+                post.getNguoiDang().getHoTen(), post.getDanhMuc().getTenDanhMuc(), post.getThanhPho().getTenThanhPho(), post.danhSachAnh());
     }
 
     private int userId(String value) {

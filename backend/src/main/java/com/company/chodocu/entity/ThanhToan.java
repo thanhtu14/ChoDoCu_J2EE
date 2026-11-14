@@ -1,52 +1,49 @@
 package com.company.chodocu.entity;
 
-import jakarta.persistence.AttributeOverride;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.Table;
+import com.company.chodocu.enums.TrangThaiThanhToan;
+import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import jakarta.persistence.OneToOne;
-import com.company.chodocu.enums.TrangThaiThanhToan;
 
-@Getter
-@Setter
-@NoArgsConstructor
-@Entity
-@Table(name = "ThanhToan")
+@Getter @Setter @NoArgsConstructor
+@Entity @Table(name = "thanhToan")
 @AttributeOverride(name = "id", column = @Column(name = "idThanhToan"))
 public class ThanhToan extends BaseEntity {
 
-    @OneToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "IdMuaDichVu", nullable = false)
-    private MuaDichVu idMuaDichVu;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "idMuaDichVu", nullable = false)
+    private MuaDichVu muaDichVu;
 
-    @OneToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "IdPhuongThucThanhToan", nullable = false)
-    private PhuongThucThanhToan idPhuongThucThanhToan;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "idPhuongThucTT", nullable = false)
+    private PhuongThucThanhToan phuongThucThanhToan;
 
-    @Column(name = "MaGiaoDichNgoai")
+    /** Mã giao dịch nội bộ gửi sang cổng thanh toán (UNIQUE khi khác NULL). */
+    @Column(name = "maGiaoDichNgoai", length = 100, unique = true)
     private String maGiaoDichNgoai;
 
-    @Column(name = "MaPhanHoiCongTT")
+    /** Mã giao dịch do cổng thanh toán trả về. */
+    @Column(name = "maGiaoDichCongTT", length = 100)
     private String maGiaoDichCongTT;
 
-    @Column(name = "TongTien", nullable = false)
+    /** Mã phản hồi của cổng thanh toán (ví dụ "00" = thành công). */
+    @Column(name = "maPhanHoiCongTT", length = 50)
+    private String maPhanHoiCongTT;
+
+    @Column(name = "tongTien", nullable = false, precision = 18, scale = 2)
     private BigDecimal tongTien;
 
-    @Column(name = "TrangThaiThanhToan", nullable = false)
-    private TrangThaiThanhToan trangThaiThanhToan = TrangThaiThanhToan.CHO_XU_LY;
+    @Convert(converter = TrangThaiThanhToan.DbConverter.class)
+    @Column(name = "trangThai", nullable = false, length = 50)
+    private TrangThaiThanhToan trangThai = TrangThaiThanhToan.CHO_XU_LY;
 
-    @Column(name = "NgayTao", nullable = false)
+    @Column(name = "ngayTao", nullable = false)
     private LocalDateTime ngayTao = LocalDateTime.now();
 
-    @Column(name = "NgayThanhToan")
+    @Column(name = "ngayThanhToan")
     private LocalDateTime ngayThanhToan;
-
 }

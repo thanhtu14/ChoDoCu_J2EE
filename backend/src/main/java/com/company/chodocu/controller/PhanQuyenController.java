@@ -7,7 +7,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import java.util.*;
 
-@RestController @RequestMapping("/api/phan-quyen") @PreAuthorize("hasAuthority('PERMISSION_PhanQuyen.QuanLy')")
+@RestController @RequestMapping("/api/phan-quyen") @PreAuthorize("hasAuthority('" + com.company.chodocu.security.AppPermissions.PHAN_QUYEN_QUAN_LY + "')")
 public class PhanQuyenController {
     private final PhanQuyenService service;
     public PhanQuyenController(PhanQuyenService service){this.service=service;}

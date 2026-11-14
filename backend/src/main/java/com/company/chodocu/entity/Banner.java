@@ -1,30 +1,25 @@
 package com.company.chodocu.entity;
 
-import jakarta.persistence.AttributeOverride;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+
 import java.time.LocalDateTime;
 
-@Getter
-@Setter
-@NoArgsConstructor
-@Entity
-@Table(name = "Banner")
+@Getter @Setter @NoArgsConstructor
+@Entity @Table(name = "banner")
 @AttributeOverride(name = "id", column = @Column(name = "idBanner"))
 public class Banner extends BaseEntity {
-    @Column(name = "HinhAnh", nullable = false)
+    @Column(name = "hinhAnh", length = 500)
     private String hinhAnh;
 
-    @Column(name = "Vitri")
+    @Column(name = "viTri", length = 100)
     private String viTri;
 
-    @Column(name = "TrangThai" , nullable = false)
-    private String trangThai;
+    @Column(name = "trangThai", nullable = false, length = 50)
+    private String trangThai = "HoatDong";
 
-    @Column(name = "NgaySua")
+    @Column(name = "ngaySua")
     private LocalDateTime ngaySua;
 }

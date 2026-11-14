@@ -1,29 +1,34 @@
 package com.company.chodocu.entity;
 
-import jakarta.persistence.AttributeOverride;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
+import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.io.Serializable;
+
+/** Bảng sanPham_thuocTinh: giá trị thuộc tính của sản phẩm, khóa chính (idSanPham, idThuocTinh). */
 @Getter @Setter @NoArgsConstructor
-@Entity @Table(name = "SanPhamThuocTinh")
-@AttributeOverride(name = "id", column = @Column(name = "idSanPhamThuocTinh"))
-public class SanPhamThuocTinh extends BaseEntity {
-    @Column(name = "idSanPham", insertable = false, updatable = false)
-    private Integer idSanPham;
-    @Column(name = "idThuocTinh", insertable = false, updatable = false)
-    private Integer idThuocTinh;
-    @Column(name = "giaTri", length = 500)
+@Entity @Table(name = "sanPham_thuocTinh")
+@IdClass(SanPhamThuocTinh.Khoa.class)
+public class SanPhamThuocTinh {
+    @Id
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "idSanPham", nullable = false)
+    private SanPham sanPham;
+
+    @Id
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "idThuocTinh", nullable = false)
+    private ThuocTinh thuocTinh;
+
+    @Column(name = "giaTri", length = 255)
     private String giaTri;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false) @JoinColumn(name = "idSanPham", nullable = false)
-    private SanPham sanPham;
-    @ManyToOne(fetch = FetchType.LAZY, optional = false) @JoinColumn(name = "idThuocTinh", nullable = false)
-    private ThuocTinh thuocTinh;
+    @Getter @Setter @NoArgsConstructor @EqualsAndHashCode
+    public static class Khoa implements Serializable {
+        private Integer sanPham;
+        private Integer thuocTinh;
+    }
 }

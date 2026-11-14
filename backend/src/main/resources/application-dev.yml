@@ -1,15 +1,15 @@
 spring:
   datasource:
-    url: jdbc:sqlserver://localhost:1434;databaseName=chodocu;encrypt=true;trustServerCertificate=true;sendStringParametersAsUnicode=true
+    url: jdbc:sqlserver://localhost:1436;databaseName=ChoDoCu;encrypt=true;trustServerCertificate=true;sendStringParametersAsUnicode=true
     username: sa
-    password: "ChoDoCuJ2EE@"
+    password: "ChoDoCu2026Pass"
     driver-class-name: com.microsoft.sqlserver.jdbc.SQLServerDriver
   jpa:
     properties:
       hibernate:
         use_nationalized_character_data: true
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
       naming:
         physical-strategy: org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl
     open-in-view: false
@@ -19,8 +19,6 @@ spring:
       charset: UTF-8
       enabled: true
       force: true
-  flyway:
-    enabled: false
   mail:
     host: ${MAIL_HOST:localhost}
     port: ${MAIL_PORT:25}

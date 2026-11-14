@@ -5,10 +5,10 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 
 public record CapNhatHoSoRequest(
-        @NotBlank @Size(max = 150) String hoTen,
+        @NotBlank @Size(max = 255) String hoTen,
         @Size(max = 20) String soDienThoai,
         LocalDate ngaySinh,
         @Size(max = 20) String gioiTinh,
-        @Size(max = 1000) String anhNguoiDung,
+        @Size(max = 255) String anhNguoiDung,
         Integer idThanhPho,
         Integer idPhuongXa) { }

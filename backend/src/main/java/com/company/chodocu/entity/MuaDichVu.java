@@ -1,16 +1,17 @@
 package com.company.chodocu.entity;
+
+import com.company.chodocu.enums.TrangThaiMuaDichVu;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+
 import java.time.LocalDateTime;
-import com.company.chodocu.enums.TrangThaiMuaDichVu;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
+import java.util.ArrayList;
+import java.util.List;
 
 @Getter @Setter @NoArgsConstructor
-@Entity @Table(name = "MuaDichVu")
+@Entity @Table(name = "muaDichVu")
 @AttributeOverride(name = "id", column = @Column(name = "idMuaDichVu"))
 public class MuaDichVu extends BaseEntity {
 
@@ -21,14 +22,17 @@ public class MuaDichVu extends BaseEntity {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "idNguoiDung", nullable = false)
     private NguoiDung nguoiDung;
-    
-    @Column(name = "ngayMua", nullable = false)
-    private LocalDateTime ngayMua;
-    
-    @Column(name = "ngayHetHan", nullable = false)
-    private LocalDateTime ngayHetHan;
-    
-    @Column(name = "trangThai", nullable = false)
-    private TrangThaiMuaDichVu trangThai = TrangThaiMuaDichVu.HOAT_DONG;
 
+    @Column(name = "ngayMua", nullable = false)
+    private LocalDateTime ngayMua = LocalDateTime.now();
+
+    @Column(name = "ngayHetHan")
+    private LocalDateTime ngayHetHan;
+
+    @Convert(converter = TrangThaiMuaDichVu.DbConverter.class)
+    @Column(name = "trangThai", nullable = false, length = 50)
+    private TrangThaiMuaDichVu trangThai = TrangThaiMuaDichVu.CHO_THANH_TOAN;
+
+    @OneToMany(mappedBy = "muaDichVu")
+    private List<ThanhToan> thanhToans = new ArrayList<>();
 }

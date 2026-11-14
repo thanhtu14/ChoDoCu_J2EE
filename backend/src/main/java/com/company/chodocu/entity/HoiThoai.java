@@ -1,28 +1,23 @@
 package com.company.chodocu.entity;
 
-import jakarta.persistence.AttributeOverride;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.OneToMany;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.JoinColumn;
 
+/** Hội thoại giữa 2 người; quy ước idNguoiDung1 < idNguoiDung2 (cặp này là UNIQUE). */
 @Getter @Setter @NoArgsConstructor
-@Entity @Table(name = "HoiThoai")
+@Entity @Table(name = "hoiThoai")
 @AttributeOverride(name = "id", column = @Column(name = "idHoiThoai"))
 public class HoiThoai extends BaseEntity {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "idNguoiDung1", nullable = false)
     private NguoiDung idNguoiDung1;
-    
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "idNguoiDung2", nullable = false)
     private NguoiDung idNguoiDung2;
@@ -30,10 +25,9 @@ public class HoiThoai extends BaseEntity {
     @Column(name = "ngayTao", nullable = false)
     private LocalDateTime ngayTao = LocalDateTime.now();
 
-    @Column(name = "TinNhanCuoi")
+    @Column(name = "tinNhanCuoi")
     private LocalDateTime tinNhanCuoi;
 
-    // 1 HoiThoai có nhiều TinNhan
     @OneToMany(mappedBy = "hoiThoai")
     private List<TinNhan> tinNhans = new ArrayList<>();
 }

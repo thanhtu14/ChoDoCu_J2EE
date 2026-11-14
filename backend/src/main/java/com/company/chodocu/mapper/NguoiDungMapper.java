@@ -14,7 +14,7 @@ public class NguoiDungMapper {
                 user.getId(),
                 user.getHoTen(),
                 user.getEmail() == null ? "" : user.getEmail(),
-                user.getSoDienThoai(),
+                user.coSoDienThoai() ? user.getSoDienThoai() : "",
                 user.getNgaySinh(),
                 user.getGioiTinh(),
                 user.getAnhNguoiDung(),
@@ -25,7 +25,7 @@ public class NguoiDungMapper {
                 user.getLuotDang(),
                 user.getLuotDay(),
                 user.getNgayTao(),
-                user.getTrangThai().name(),
+                user.getTrangThai().getMa(),
                 user.getVaiTros().stream().map(VaiTro::getMaVaiTro).sorted(Comparator.naturalOrder()).toList());
     }
 }

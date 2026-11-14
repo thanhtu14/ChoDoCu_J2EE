@@ -1,27 +1,21 @@
 package com.company.chodocu.entity;
 
-import jakarta.persistence.AttributeOverride;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.OneToMany;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+
 import java.util.ArrayList;
 import java.util.List;
 
 @Getter @Setter @NoArgsConstructor
-@Entity @Table(name = "DongSanPham")
+@Entity @Table(name = "dongSanPham")
 @AttributeOverride(name = "id", column = @Column(name = "idDongSanPham"))
 public class DongSanPham extends BaseEntity {
-    @Column(name = "tenDongSanPham", length = 150)
+    @Column(name = "tenDongSanPham", length = 255)
     private String tenDongSanPham;
 
-    @Column(name = "trangThai", nullable = false, length = 30)
+    @Column(name = "trangThai", nullable = false, length = 50)
     private String trangThai = "HoatDong";
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

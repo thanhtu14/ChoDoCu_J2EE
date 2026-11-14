@@ -6,16 +6,14 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 @Getter @Setter @NoArgsConstructor
-@Entity @Table(name = "PhuongXa")
+@Entity @Table(name = "phuongXa")
 @AttributeOverride(name = "id", column = @Column(name = "idPhuongXa"))
 public class PhuongXa extends BaseEntity {
 
-    // Thay cho cặp IdThanhPho + ThanhPho trong C#
-    // "= null!" trong C# tương ứng với optional = false (bắt buộc)
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "IdThanhPho", nullable = false)
+    @JoinColumn(name = "idThanhPho", nullable = false)
     private ThanhPho thanhPho;
 
-    @Column(name = "TenPhuongXa", nullable = false, length = 150)
+    @Column(name = "tenPhuongXa", nullable = false, length = 255)
     private String tenPhuongXa = "";
 }

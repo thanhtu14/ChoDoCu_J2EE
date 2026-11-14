@@ -74,7 +74,7 @@ public class YeuThichController {
         var result = favorites.findAllByIdNguoiDung_IdOrderByNgayTaoDesc(userId(subject), PageRequest.of(safePage - 1, safeSize));
         List<YeuThichResponse> items = result.getContent().stream().map(f -> {
             BaiDang post = f.getIdBaiDang();
-            String image = post.getAnhSanPhams().stream().findFirst().map(a -> a.getDuongDan()).orElse(null);
+            String image = post.anhDaiDien();
             return new YeuThichResponse(f.getId(), post.getId(), post.getTieuDe(), post.getSanPham().getGiaTien(), image, f.getNgayTao());
         }).toList();
         long total = result.getTotalElements();

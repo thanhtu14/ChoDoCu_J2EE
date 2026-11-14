@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+
 import java.time.LocalDateTime;
 
 @Getter @Setter @NoArgsConstructor
@@ -11,19 +12,20 @@ import java.time.LocalDateTime;
 @AttributeOverride(name = "id", column = @Column(name = "idBaoCao"))
 public class BaoCao extends BaseEntity {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "IdNguoiDung", nullable = false)
+    @JoinColumn(name = "idNguoiDung", nullable = false)
     private NguoiDung nguoiDung;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "IdBaiDang", nullable = false)
+    @JoinColumn(name = "idBaiDang", nullable = false)
     private BaiDang baiDang;
 
-    @Column(name = "NoiDung", length = 1000)
+    @Column(name = "noiDung", length = 1000)
     private String noiDung;
 
-    @Column(name = "NgayTao", nullable = false)
+    @Column(name = "ngayTao", nullable = false)
     private LocalDateTime ngayTao = LocalDateTime.now();
 
-    @Column(name = "TrangThai", nullable = false, length = 50)
+    /** ChoXuLy / DaXuLy / TuChoi. */
+    @Column(name = "trangThai", nullable = false, length = 50)
     private String trangThai = "ChoXuLy";
 }

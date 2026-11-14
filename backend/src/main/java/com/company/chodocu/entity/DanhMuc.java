@@ -1,58 +1,50 @@
-
 package com.company.chodocu.entity;
 
-import jakarta.persistence.AttributeOverride;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.OneToMany;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-@Getter
-@Setter
-@NoArgsConstructor
-@Entity
-@Table(name = "DanhMuc")
-@AttributeOverride(
-    name = "id",
-    column = @Column(name = "idDanhMuc")
-)
+@Getter @Setter @NoArgsConstructor
+@Entity @Table(name = "danhMuc")
+@AttributeOverride(name = "id", column = @Column(name = "idDanhMuc"))
 public class DanhMuc extends BaseEntity {
-
-    // Danh mục cha có thể có nhiều danh mục con
-    @OneToMany(mappedBy = "danhMucCha", fetch = FetchType.LAZY)
-    private List<DanhMuc> danhMucCon = new ArrayList<>();
 
     // Mỗi danh mục con có tối đa một danh mục cha
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "idDanhMucCha")
     private DanhMuc danhMucCha;
 
-    @Column(name = "tenDanhMuc", length = 150)
+    @OneToMany(mappedBy = "danhMucCha", fetch = FetchType.LAZY)
+    private List<DanhMuc> danhMucCon = new ArrayList<>();
+
+    @Column(name = "tenDanhMuc", nullable = false, length = 255)
     private String tenDanhMuc;
 
-    @Column(name = "moTa", length = 1000)
-    private String moTa;
-
-    @Column(name = "AnhDanhMuc", length = 1000)
+    @Column(name = "anhDanhMuc", length = 255)
     private String anhDanhMuc;
 
-    @Column(name = "trangThai", nullable = false, length = 30)
+    @Column(name = "trangThai", nullable = false, length = 50)
     private String trangThai = "HoatDong";
 
-    // Một danh mục có nhiều dòng sản phẩm
+    @Column(name = "ngayTao", nullable = false, updatable = false)
+    private LocalDateTime ngayTao;
+
     @OneToMany(mappedBy = "danhMuc", fetch = FetchType.LAZY)
     private List<DongSanPham> dongSanPhams = new ArrayList<>();
 
-    // Một danh mục có nhiều sản phẩm
     @OneToMany(mappedBy = "danhMuc", fetch = FetchType.LAZY)
     private List<SanPham> sanPhams = new ArrayList<>();
+
+    @OneToMany(mappedBy = "danhMuc", fetch = FetchType.LAZY)
+    private List<ThuocTinh> thuocTinhs = new ArrayList<>();
+
+    @PrePersist
+    void truocKhiLuu() {
+        if (ngayTao == null) ngayTao = LocalDateTime.now();
+    }
 }

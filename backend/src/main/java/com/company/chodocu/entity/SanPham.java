@@ -1,53 +1,46 @@
 package com.company.chodocu.entity;
 
-import jakarta.persistence.AttributeOverride;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.OneToMany;
-import jakarta.persistence.OneToOne;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
 @Getter @Setter @NoArgsConstructor
-@Entity @Table(name = "SanPham")
+@Entity @Table(name = "sanPham")
 @AttributeOverride(name = "id", column = @Column(name = "idSanPham"))
 public class SanPham extends BaseEntity {
-    @Column(name = "idDanhMuc", insertable = false, updatable = false)
-    private Integer idDanhMuc;
-    @Column(name = "idHang", insertable = false, updatable = false)
-    private Integer idHang;
-    @Column(name = "idDongSanPham", insertable = false, updatable = false)
-    private Integer idDongSanPham;
-    @Column(name = "idDongCuThe", insertable = false, updatable = false)
-    private Integer idDongCuThe;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "idDanhMuc", nullable = false)
+    private DanhMuc danhMuc;
 
-    @Column(name = "tenSanPham", nullable = false, length = 200)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "idHang")
+    private Hang hang;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "idDongSanPham")
+    private DongSanPham dongSanPham;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "idDongCuThe")
+    private DongCuThe dongCuThe;
+
+    @Column(name = "tenSanPham", nullable = false, length = 255)
     private String tenSanPham = "";
+
     @Column(name = "giaTien", nullable = false, precision = 18, scale = 2)
     private BigDecimal giaTien = BigDecimal.ZERO;
-    @Column(name = "moTa", nullable = false, length = 2000)
-    private String moTa = "";
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false) @JoinColumn(name = "idDanhMuc", nullable = false)
-    private DanhMuc danhMuc;
-    @ManyToOne(fetch = FetchType.LAZY, optional = false) @JoinColumn(name = "idHang", nullable = false)
-    private Hang hang;
-    @ManyToOne(fetch = FetchType.LAZY, optional = false) @JoinColumn(name = "idDongSanPham", nullable = false)
-    private DongSanPham dongSanPham;
-    @ManyToOne(fetch = FetchType.LAZY, optional = false) @JoinColumn(name = "idDongCuThe", nullable = false)
-    private DongCuThe dongCuThe;
+    @Column(name = "moTa", nullable = false)
+    private String moTa = "";
 
     @OneToOne(mappedBy = "sanPham", fetch = FetchType.LAZY)
     private BaiDang baiDang;
 
-    @OneToMany(mappedBy = "sanPham")
+    @OneToMany(mappedBy = "sanPham", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<SanPhamThuocTinh> thuocTinhs = new ArrayList<>();
 }

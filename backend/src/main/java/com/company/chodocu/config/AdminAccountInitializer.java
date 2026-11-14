@@ -25,9 +25,9 @@ public class AdminAccountInitializer {
                 throw new IllegalStateException("Cần cấu hình cả SEED_ADMIN_EMAIL và SEED_ADMIN_PASSWORD (ít nhất 12 ký tự).");
             String email=configuredEmail.trim().toLowerCase(Locale.ROOT);
             if (users.existsByEmailIgnoreCase(email)) return;
-            var adminRole=roles.findByMaVaiTro(AppRoles.ADMIN).orElseThrow(() -> new IllegalStateException("Chưa áp dụng migration phân quyền."));
+            var adminRole=roles.findByMaVaiTro(AppRoles.ADMIN).orElseThrow(() -> new IllegalStateException("Thiếu vai trò Admin trong vaiTro; hãy chạy ChoDoCu_Seed.sql."));
             NguoiDung admin=new NguoiDung(); admin.setEmail(email); admin.setMatKhauHash(encoder.encode(configuredPassword));
-            admin.setHoTen("Quản trị viên"); admin.setSoDienThoai("0900000000"); admin.setNgaySinh(LocalDate.of(1990,1,1));
+            admin.setHoTen("Quản trị viên"); admin.setSoDienThoai(users.existsBySoDienThoai("0900000000")?NguoiDung.taoSoDienThoaiTam():"0900000000"); admin.setEmailConfirmed(true); admin.setNgaySinh(LocalDate.of(1990,1,1));
             admin.setGioiTinh("Khác"); admin.setTrangThai(TrangThaiNguoiDung.HOAT_DONG); admin.setNgayTao(LocalDateTime.now()); admin.getVaiTros().add(adminRole);
             users.save(admin);
         };

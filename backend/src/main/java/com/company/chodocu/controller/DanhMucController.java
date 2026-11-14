@@ -89,8 +89,8 @@ public class DanhMucController {
 
     public record DanhMucDto(Integer id, Integer idDanhMucCha, String tenDanhMuc, String anhDanhMuc,
                              String trangThai, List<DanhMucDto> danhMucCons) { }
-    public record TaoDanhMucRequest(Integer idDanhMucCha, @NotBlank @Size(max = 150) String tenDanhMuc,
-                                    @Size(max = 1000) String anhDanhMuc) { }
-    public record CapNhatDanhMucRequest(@NotBlank @Size(max = 150) String tenDanhMuc,
-                                       @Size(max = 1000) String anhDanhMuc, @NotBlank @Size(max = 30) String trangThai) { }
+    public record TaoDanhMucRequest(Integer idDanhMucCha, @NotBlank @Size(max = 255) String tenDanhMuc,
+                                    @Size(max = 255) String anhDanhMuc) { }
+    public record CapNhatDanhMucRequest(@NotBlank @Size(max = 255) String tenDanhMuc,
+                                       @Size(max = 255) String anhDanhMuc, @NotBlank @Size(max = 50) String trangThai) { }
 }

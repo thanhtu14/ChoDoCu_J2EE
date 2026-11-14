@@ -9,8 +9,9 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface TinNhanRepository extends JpaRepository<TinNhan, Integer> {
-    Page<TinNhan> findAllByHoiThoai_IdOrderByNgayGuiDesc(Integer conversationId, Pageable pageable);
+    Page<TinNhan> findAllByHoiThoai_IdOrderByNgayTaoDesc(Integer conversationId, Pageable pageable);
+
     @Modifying
-    @Query("update TinNhan m set m.daDoc = true where m.hoiThoai.id = :conversationId and m.idNguoiGui.id <> :userId")
+    @Query("update TinNhan m set m.daXem = true where m.hoiThoai.id = :conversationId and m.idNguoiGui.id <> :userId")
     int markReadByOtherParticipant(@Param("conversationId") Integer conversationId, @Param("userId") Integer userId);
 }

@@ -1,28 +1,26 @@
 package com.company.chodocu.entity;
 
-import jakarta.persistence.AttributeOverride;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.OneToMany;
-import jakarta.persistence.Table;
+import com.company.chodocu.enums.TrangThaiHang;
+import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+
 import java.util.ArrayList;
 import java.util.List;
-import com.company.chodocu.enums.TrangThaiHang;
 
 @Getter @Setter @NoArgsConstructor
-@Entity @Table(name = "Hang")
+@Entity @Table(name = "hang")
 @AttributeOverride(name = "id", column = @Column(name = "idHang"))
 public class Hang extends BaseEntity {
-    @Column(name = "tenHang", nullable = false, length = 150)
+    @Column(name = "tenHang", length = 255)
     private String tenHang;
 
-    @Column(name = "moTa", length = 1000)
-    private String moTa;
+    @Column(name = "logo", length = 500)
+    private String logo;
 
-    @Column(name = "trangThai", nullable = false, length = 30)
+    @Convert(converter = TrangThaiHang.DbConverter.class)
+    @Column(name = "trangThai", nullable = false, length = 50)
     private TrangThaiHang trangThai = TrangThaiHang.HOAT_DONG;
 
     @OneToMany(mappedBy = "idHang")

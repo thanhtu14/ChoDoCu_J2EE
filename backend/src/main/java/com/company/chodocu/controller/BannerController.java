@@ -56,6 +56,6 @@ public class BannerController {
         return new BannerResponse(banner.getId(), banner.getHinhAnh(), banner.getViTri(), banner.getNgaySua());
     }
 
-    public record TaoBannerRequest(@NotBlank @Size(max = 1000) String hinhAnh, @Size(max = 100) String viTri) { }
+    public record TaoBannerRequest(@NotBlank @Size(max = 500) String hinhAnh, @Size(max = 100) String viTri) { }
     public record BannerResponse(Integer id, String hinhAnh, String viTri, LocalDateTime ngaySua) { }
 }

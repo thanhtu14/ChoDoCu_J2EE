@@ -1,34 +1,31 @@
 package com.company.chodocu.entity;
 
-import jakarta.persistence.AttributeOverride;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.OneToMany;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.time.LocalDateTime;
 
 @Getter @Setter @NoArgsConstructor
-@Entity @Table(name = "PhuongThucThanhToan")
-@AttributeOverride(name = "id", column = @Column(name = "idPhuongThucThanhToan"))
+@Entity @Table(name = "phuongThucThanhToan")
+@AttributeOverride(name = "id", column = @Column(name = "idPhuongThucTT"))
 public class PhuongThucThanhToan extends BaseEntity {
-    
-    @Column(name = "TenPhuongThuc", nullable = false, length = 100)
+
+    @Column(name = "tenPhuongThuc", nullable = false, length = 100)
     private String tenPhuongThuc;
-    
-    @Column(name = "MoTa", length = 500)
+
+    @Column(name = "moTa", length = 500)
     private String moTa;
-    
-    @Column(name = "TrangThai", nullable = false, length = 30)
+
+    @Column(name = "trangThai", nullable = false, length = 50)
     private String trangThai = "HoatDong";
 
-    @Column(name = "NgayTao", nullable = false)
+    @Column(name = "ngayTao", nullable = false)
     private LocalDateTime ngayTao = LocalDateTime.now();
 
-    @OneToMany(mappedBy = "idPhuongThucThanhToan")
+    @OneToMany(mappedBy = "phuongThucThanhToan")
     private List<ThanhToan> thanhToans = new ArrayList<>();
 }

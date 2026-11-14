@@ -9,7 +9,7 @@ Phần phân quyền của dự án .NET đã được chuyển sang Spring Boot
 
 ## Áp dụng schema
 
-`V2__phan_quyen_va_tai_khoan.sql` bổ sung cột email/hash mật khẩu và các bảng vai trò, chức năng, liên kết. Script này cần chạy **sau khi đã tạo schema hiện có**, vì bảng `NguoiDung` phải tồn tại. Hiện Flyway đang tắt trong `application-dev.yml`; có thể chạy script bằng SSMS/sqlcmd. Không chạy script lần thứ hai trên cùng database.
+Vai trò lưu ở `vaiTro` (cột `name` = Admin/Moderator/User), gán cho người dùng qua `nguoiDung_vaiTro`. Chức năng của vai trò lưu ở `quyenVaiTro` với `claimType = 'permission'`, `claimValue` = mã chức năng (danh mục mã trong `AppPermissions`). Dữ liệu vai trò/quyền mặc định nằm trong `db/ChoDoCu_Seed.sql`; schema cố định ở `db/ChoDoCu_SQLServer.sql`.
 
 ## Cấu hình và API
 

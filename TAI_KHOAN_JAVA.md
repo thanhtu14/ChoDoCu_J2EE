@@ -1,6 +1,6 @@
 # Đăng nhập Google, mật khẩu và số điện thoại
 
-Các API dùng Spring Security/JWT và JPA. Áp dụng `V3__google_login_va_tai_khoan_bao_mat.sql` sau V2 và sau khi đã tạo các bảng nền. Flyway đang tắt trong dev nên chạy migration thủ công một lần.
+Các API dùng Spring Security/JWT và JPA trên schema cố định `db/ChoDoCu_SQLServer.sql`. Liên kết Google lưu ở `dangNhapNgoai` (`loginProvider = 'Google'`, `providerKey` = Google subject); mã OTP đổi số điện thoại và token đặt lại mật khẩu lưu ở `maXacThuc` (`loginProvider = 'ChoDoCu'`, `name` = loại mã).
 
 ## Cấu hình
 

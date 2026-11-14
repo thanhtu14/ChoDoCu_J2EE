@@ -6,31 +6,37 @@ docker compose up -d                 # chạy ở thư mục gốc (có docker-c
 docker ps                            # thấy container chodocu-db là OK
 ```
 
-## 2. Tạo database và bảng (image SQL Server KHÔNG tự tạo database `chodocu`)
+## 2. Tạo database, bảng và dữ liệu mẫu
+Schema **cố định** duy nhất: `backend/src/main/resources/db/ChoDoCu_SQLServer.sql` (tự tạo database `ChoDoCu` + toàn bộ bảng).
+Backend không tạo/sửa bảng (`ddl-auto: validate`, không dùng Flyway/migration).
+Dữ liệu mẫu: `backend/src/main/resources/db/ChoDoCu_Seed.sql`.
+
 ```bash
-# tạo database
-docker exec -it chodocu-db /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "ChoDoCuJ2EE@" -C -Q "CREATE DATABASE chodocu"
+docker cp backend/src/main/resources/db/ChoDoCu_SQLServer.sql chodocu-db:/tmp/schema.sql
+docker cp backend/src/main/resources/db/ChoDoCu_Seed.sql chodocu-db:/tmp/seed.sql
 
-# copy script vào container rồi chạy
-docker cp backend/src/main/resources/db/migration/V1__init_schema.sql chodocu-db:/tmp/init.sql
-docker exec -it chodocu-db /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "ChoDoCuJ2EE@" -C -d chodocu -i /tmp/init.sql
-
-# (tuỳ chọn) dữ liệu mẫu
-docker cp backend/src/main/resources/db/dev-seed.sql chodocu-db:/tmp/seed.sql
-docker exec -it chodocu-db /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "ChoDoCuJ2EE@" -C -d chodocu -f 65001 -i /tmp/seed.sql
+# -I bật QUOTED_IDENTIFIER (bắt buộc vì schema có filtered index); -f 65001 = UTF-8
+docker exec -it chodocu-db /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "ChoDoCuJ2EE@" -C -I -f 65001 -i /tmp/schema.sql
+docker exec -it chodocu-db /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "ChoDoCuJ2EE@" -C -f 65001 -i /tmp/seed.sql
 ```
-Dùng SSMS / Azure Data Studio: kết nối `localhost,1433`, user `sa`, tick *Trust server certificate*, rồi chạy 2 file SQL trên.
+Dùng SSMS / Azure Data Studio: kết nối `localhost,1435`, user `sa`, tick *Trust server certificate*, chạy lần lượt 2 file trên.
+
+Seed mặc định **không** chạy nếu DB đã có dữ liệu. Muốn xóa sạch và nạp lại: sửa `DECLARE @XoaDuLieuCu bit = 1;` ở đầu file seed.
+
+Tài khoản mẫu: `admin@chodocu.vn` / `Admin@123456` (Admin), `moderator@chodocu.vn` / `ChoDoCu@123` (Moderator),
+các user `an.nguyen@example.com`, `binh.le@example.com`, `chau.pham@example.com`, `dung.hoang@example.com`,
+`nhung.vo@example.com`, `huy.dang@example.com` / `ChoDoCu@123`; `khoa.ngo@example.com` là tài khoản bị khóa.
 
 ## 3. Cấu hình (`application-dev.yml`)
 | Cấu hình | Lý do |
 |---|---|
-| `physical-strategy: PhysicalNamingStrategyStandardImpl` | Giữ nguyên tên `NguoiDung`, `idNguoiDung`. Không có dòng này Spring đổi thành `nguoi_dung` → lỗi "Invalid object name". |
+| `physical-strategy: PhysicalNamingStrategyStandardImpl` | Giữ nguyên tên `nguoiDung`, `idNguoiDung`, `baiDang`. Không có dòng này Spring đổi thành `nguoi_dung` → lỗi "Invalid object name". |
 | `use_nationalized_character_data: true` | `String` → `NVARCHAR`, lưu được tiếng Việt có dấu. |
 | `ddl-auto: validate` | Chỉ kiểm tra entity khớp bảng, không tự sửa DB. |
 | `open-in-view: false` | Bắt buộc dùng `@Transactional` + DTO, tránh lỗi lazy ngầm. |
 | `${DB_PASSWORD:...}` | Có thể ghi đè bằng biến môi trường, không commit mật khẩu thật. |
 
-Muốn Flyway tự chạy schema: tạo DB trước, đặt `spring.flyway.enabled: true`.
+Không dùng Flyway: schema chỉ được tạo từ `ChoDoCu_SQLServer.sql`.
 
 ## 4. Chạy và thử
 ```bash

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { BaiDang } from "../../types";
 import { formatPrice, timeAgo } from "../../utils/format";
@@ -6,11 +6,9 @@ import { imgSrc, onImgError } from "../../utils/image";
 import MaterialIcon from "../common/MaterialIcon";
 import FavoriteButton from "./FavoriteButton";
 
-const AUTO_MS = 3500;
-
 function BoostedCard({ post }: { post: BaiDang }) {
   return (
-    <article className="group relative flex w-[300px] shrink-0 snap-start flex-col overflow-hidden rounded-2xl bg-gradient-to-br from-[#ffb55e] via-primary-container to-[#e5610a] p-[2px] shadow-[0_10px_30px_-12px_rgba(255,122,0,0.7)] transition-transform duration-300 hover:-translate-y-1 sm:w-[340px]">
+    <article className="group relative mr-space-md flex w-[300px] shrink-0 flex-col overflow-hidden rounded-2xl bg-gradient-to-br from-[#ffb55e] via-primary-container to-[#e5610a] p-[2px] shadow-[0_10px_30px_-12px_rgba(255,122,0,0.7)] transition-transform duration-300 hover:-translate-y-1 sm:w-[340px]">
       <div className="flex h-full flex-col overflow-hidden rounded-[14px] bg-surface-container-lowest">
         <Link
           to={`/bai-dang/${post.id}`}
@@ -73,32 +71,35 @@ function BoostedCard({ post }: { post: BaiDang }) {
   );
 }
 
-/** Dải tin được đẩy: thẻ nổi bật viền gradient, tự cuộn từng thẻ, dừng khi rê chuột/focus hoặc bấm tạm dừng. */
-export default function BoostedStrip({ posts }: { posts: BaiDang[] }) {
-  const scroller = useRef<HTMLDivElement>(null);
-  const [paused, setPaused] = useState(false);
-  const [hover, setHover] = useState(false);
-  const reduced =
-    typeof window !== "undefined" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** Số thẻ tối thiểu của một vòng, để dải luôn phủ kín màn hình rộng (thẻ ~316–356px). */
+const MIN_THE_MOI_VONG = 8;
+/** Thời gian (giây) để trượt qua một thẻ. */
+const GIAY_MOI_THE = 4;
 
-  const step = useCallback((dir: 1 | -1) => {
-    const el = scroller.current;
-    if (!el) return;
-    const card = el.firstElementChild as HTMLElement | null;
-    const w = (card?.offsetWidth ?? 320) + 16;
-    const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 4;
-    if (dir === 1 && atEnd) el.scrollTo({ left: 0, behavior: "smooth" });
-    else if (dir === -1 && el.scrollLeft <= 4)
-      el.scrollTo({ left: el.scrollWidth, behavior: "smooth" });
-    else el.scrollBy({ left: dir * w, behavior: "smooth" });
-  }, []);
+/**
+ * Dải tin được đẩy: trượt liên tục, vô hạn theo MỘT chiều (phải → trái), không quay ngược.
+ * Danh sách được nhân thành 2 nửa giống hệt nhau; track chạy translateX(0 → -50%) rồi lặp lại,
+ * điểm nối trùng khít nên không thấy giật. Dừng khi rê chuột/focus hoặc bấm tạm dừng.
+ * Các bản sao được aria-hidden + inert để bàn phím và trình đọc màn hình chỉ gặp mỗi tin một lần.
+ */
+export default function BoostedStrip({ posts }: { posts: BaiDang[] }) {
+  const [paused, setPaused] = useState(false);
+  const [reduced, setReduced] = useState(
+    () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+  );
 
   useEffect(() => {
-    if (paused || hover || reduced || posts.length < 2) return;
-    const t = window.setInterval(() => step(1), AUTO_MS);
-    return () => window.clearInterval(t);
-  }, [paused, hover, reduced, posts.length, step]);
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const onChange = () => setReduced(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
+  const animate = !reduced && posts.length > 1;
+  // Mỗi nửa track = posts lặp `lap` lần; cả track = 2 nửa.
+  const lap = animate ? Math.ceil(MIN_THE_MOI_VONG / posts.length) : 1;
+  const groups = animate ? lap * 2 : 1;
+  const duration = posts.length * lap * GIAY_MOI_THE;
 
   const round =
     "w-9 h-9 rounded-full border-0 cursor-pointer bg-surface-container-lowest shadow-sm hover:bg-primary-fixed flex items-center justify-center text-on-surface transition-colors";
@@ -127,60 +128,40 @@ export default function BoostedStrip({ posts }: { posts: BaiDang[] }) {
             Tin đang được đẩy, ưu tiên hiển thị đầu trang.
           </p>
         </div>
-        <div className="flex gap-space-xs">
+        {animate && (
           <button
             type="button"
-            onClick={() => step(-1)}
-            aria-label="Tin trước"
+            onClick={() => setPaused((p) => !p)}
+            aria-pressed={paused}
+            aria-label={paused ? "Tiếp tục trượt" : "Tạm dừng trượt"}
             className={round}
           >
             <MaterialIcon
-              name="chevron_left"
-              size={20}
+              name={paused ? "play_arrow" : "pause"}
+              size={18}
             />
           </button>
-          {!reduced && (
-            <button
-              type="button"
-              onClick={() => setPaused((p) => !p)}
-              aria-pressed={paused}
-              aria-label={paused ? "Bật tự cuộn" : "Tạm dừng tự cuộn"}
-              className={round}
-            >
-              <MaterialIcon
-                name={paused ? "play_arrow" : "pause"}
-                size={18}
-              />
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => step(1)}
-            aria-label="Tin sau"
-            className={round}
-          >
-            <MaterialIcon
-              name="chevron_right"
-              size={20}
-            />
-          </button>
-        </div>
+        )}
       </div>
 
-      <div
-        ref={scroller}
-        onMouseEnter={() => setHover(true)}
-        onMouseLeave={() => setHover(false)}
-        onFocus={() => setHover(true)}
-        onBlur={() => setHover(false)}
-        className="mt-space-lg flex gap-space-md overflow-x-auto scroll-smooth snap-x snap-mandatory pb-space-md pt-space-xs [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      >
-        {posts.map((p) => (
-          <BoostedCard
-            key={p.id}
-            post={p}
-          />
-        ))}
+      <div className={`boost-marquee mt-space-lg pb-space-md pt-space-xs ${animate ? "" : "is-static"}`}>
+        <div
+          className={`boost-track ${paused ? "is-paused" : ""}`}
+          style={animate ? { animationDuration: `${duration}s` } : undefined}
+        >
+          {Array.from({ length: groups }, (_, g) =>
+            posts.map((p) => (
+              <div
+                key={`${g}-${p.id}`}
+                className="flex shrink-0"
+                aria-hidden={g > 0 || undefined}
+                inert={g > 0}
+              >
+                <BoostedCard post={p} />
+              </div>
+            )),
+          )}
+        </div>
       </div>
     </section>
   );

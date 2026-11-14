@@ -642,6 +642,39 @@ tr:last-child td {
   width: 22px;
   border-radius: 5px;
 }
+/* Dải tin đẩy: trượt vô hạn một chiều (BoostedStrip). Track gồm 2 nửa giống hệt nhau,
+   khoảng cách giữa thẻ là margin-right của từng thẻ nên -50% khớp đúng điểm nối. */
+.boost-marquee {
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent);
+}
+.boost-track {
+  display: flex;
+  width: max-content;
+  animation: boost-scroll linear infinite;
+  will-change: transform;
+}
+.boost-marquee:hover .boost-track,
+.boost-marquee:focus-within .boost-track,
+.boost-track.is-paused {
+  animation-play-state: paused;
+}
+.boost-marquee.is-static {
+  overflow-x: auto;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.boost-marquee.is-static .boost-track {
+  animation: none;
+}
+@keyframes boost-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .boost-track { animation: none; }
+}
 .cat-grid {
   display: grid;
   gap: 14px;

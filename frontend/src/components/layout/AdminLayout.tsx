@@ -22,7 +22,14 @@ export default function AdminLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const profileMenu = useRef<HTMLDetailsElement>(null);
+  const themeMenu = useRef<HTMLDetailsElement>(null);
+  const themeCloseTimer = useRef<number | null>(null);
   const [query, setQuery] = useState("");
+  type AdminTheme = "classic" | "slate" | "cream";
+  const [theme, setTheme] = useState<AdminTheme>(() => {
+    const saved = window.localStorage.getItem("chodocu-admin-theme");
+    return saved === "slate" || saved === "cream" ? saved : "classic";
+  });
   const [routeLoading, setRouteLoading] = useState(true);
   const [contentVersion, setContentVersion] = useState(0);
   const refreshContent = useCallback(() => {
@@ -31,11 +38,15 @@ export default function AdminLayout() {
     window.setTimeout(() => setRouteLoading(false), 420);
   }, []);
   const visibleItems = items.filter((item) => !item.adminOnly || isAdmin);
-  const skeletonVariant = location.pathname.endsWith("duyet-bai") || location.pathname.endsWith("vai-tro")
-    ? "form"
-    : location.pathname.endsWith("bao-cao") || location.pathname.endsWith("nguoi-dung") || location.pathname.endsWith("danh-muc") || location.pathname.endsWith("banner") || location.pathname.endsWith("giao-dich-thanh-toan") || location.pathname.endsWith("goi-dich-vu")
-      ? "table"
-      : "dashboard";
+  const path = location.pathname;
+  const skeletonVariant = path.endsWith("nguoi-dung") ? "users"
+    : path.endsWith("danh-muc") ? "categories"
+      : path.endsWith("goi-dich-vu") ? "services"
+        : path.endsWith("giao-dich-thanh-toan") ? "transactions"
+            : path.endsWith("banner") ? "banners"
+              : path.endsWith("vai-tro") ? "form"
+                : path.endsWith("duyet-bai") || path.endsWith("bao-cao") ? "table"
+              : "dashboard";
 
   useLayoutEffect(() => {
     setRouteLoading(true);
@@ -47,19 +58,42 @@ export default function AdminLayout() {
     profileMenu.current?.removeAttribute("open");
   }, [location.pathname]);
   useEffect(() => {
+    window.localStorage.setItem("chodocu-admin-theme", theme);
+  }, [theme]);
+  useEffect(() => {
     const onPointerDown = (event: MouseEvent) => {
       if (profileMenu.current && !profileMenu.current.contains(event.target as Node)) profileMenu.current.removeAttribute("open");
+      if (themeMenu.current && !themeMenu.current.contains(event.target as Node)) themeMenu.current.removeAttribute("open");
     };
     document.addEventListener("mousedown", onPointerDown);
     return () => document.removeEventListener("mousedown", onPointerDown);
   }, []);
+  useEffect(() => () => {
+    if (themeCloseTimer.current !== null) window.clearTimeout(themeCloseTimer.current);
+  }, []);
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") themeMenu.current?.removeAttribute("open");
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   return (
-    <div className="admin-shell">
+    <div className="admin-shell" data-theme={theme}>
       <header className="admin-topbar">
         <Link to="/" className="admin-brand"><span><Icon name="tag" size={18} /></span><strong>CHỢ ĐỒ CŨ<small>ADMIN PORTAL</small></strong></Link>
         <label className="admin-search"><Icon name="search" size={17} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Tìm kiếm theo mã tin, người đăng, SĐT, email..." /></label>
         <div className="admin-top-actions">
+          <details className="admin-theme-picker" ref={themeMenu} onMouseEnter={() => { if (themeCloseTimer.current !== null) window.clearTimeout(themeCloseTimer.current); themeMenu.current?.setAttribute("open", ""); }} onMouseLeave={() => { themeCloseTimer.current = window.setTimeout(() => themeMenu.current?.removeAttribute("open"), 200); }}>
+            <summary aria-label="Chọn màu giao diện" title="Màu giao diện"><span className="admin-theme-swatches"><i/><i/><i/></span></summary>
+            <div className="admin-theme-menu" role="group" aria-label="Chọn giao diện quản trị">
+              <strong>Màu giao diện</strong>
+              <button type="button" className={theme === "classic" ? "is-selected" : ""} aria-pressed={theme === "classic"} onClick={() => { setTheme("classic"); themeMenu.current?.removeAttribute("open"); }}><span className="admin-theme-preview theme-classic"><i/><i/></span><span><b>Light Mode</b><small>Giao diện sáng mặc định</small></span><em>{theme === "classic" ? "✓" : ""}</em></button>
+              <button type="button" className={theme === "slate" ? "is-selected" : ""} aria-pressed={theme === "slate"} onClick={() => { setTheme("slate"); themeMenu.current?.removeAttribute("open"); }}><span className="admin-theme-preview theme-slate"><i/><i/></span><span><b>Dark Mode</b><small>Cam trên nền xanh Slate</small></span><em>{theme === "slate" ? "✓" : ""}</em></button>
+              <button type="button" className={theme === "cream" ? "is-selected" : ""} aria-pressed={theme === "cream"} onClick={() => { setTheme("cream"); themeMenu.current?.removeAttribute("open"); }}><span className="admin-theme-preview theme-cream"><i/><i/></span><span><b>Warm Mode</b><small>Cam ấm trên nền kem</small></span><em>{theme === "cream" ? "✓" : ""}</em></button>
+            </div>
+          </details>
           <details className="admin-profile-menu" ref={profileMenu}>
             <summary className="admin-user" aria-label="Mở menu quản trị">
               <span>{user?.hoTen?.trim().charAt(0).toUpperCase() ?? "A"}</span>

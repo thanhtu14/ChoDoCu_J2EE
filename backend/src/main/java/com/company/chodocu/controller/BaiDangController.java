@@ -76,7 +76,10 @@ public class BaiDangController {
     }
 
     private int userId(String value) {
-        try { return Integer.parseInt(value); }
-        catch (RuntimeException e) { throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Token không hợp lệ."); }
+        try {
+            return Integer.parseInt(value);
+        } catch (RuntimeException e) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Token không hợp lệ.");
+        }
     }
 }

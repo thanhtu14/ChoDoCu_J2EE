@@ -12,6 +12,8 @@ interface Props {
   noiTrongTin?: string; // ví dụ tên thành phố
   ngay?: string;
   trangThai?: string;
+  /** Tin đang được đẩy: hiện nhãn "Tin đẩy". */
+  dangDay?: boolean;
 }
 
 /** Thẻ tin đăng. Giá nằm trên "tem giá" có lỗ xỏ dây – chi tiết nhận diện của chợ. */
@@ -23,6 +25,7 @@ export default function PostCard({
   noiTrongTin,
   ngay,
   trangThai,
+  dangDay,
 }: Props) {
   const fav = useFavorites();
   const saved = fav.has(id);
@@ -40,6 +43,7 @@ export default function PostCard({
           loading="lazy"
           onError={onImgError}
         />
+        {dangDay && <span className="badge badge-boost">Tin đẩy</span>}
         {trangThai && trangThai !== "DaDuyet" && (
           <span className="badge badge-status">
             {TRANG_THAI_BAI_DANG[trangThai] ?? trangThai}

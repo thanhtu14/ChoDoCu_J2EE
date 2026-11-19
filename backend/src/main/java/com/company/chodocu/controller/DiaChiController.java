@@ -1,10 +1,6 @@
 package com.company.chodocu.controller;
 
-import com.company.chodocu.entity.PhuongXa;
-import com.company.chodocu.entity.ThanhPho;
-import com.company.chodocu.repository.PhuongXaRepository;
-import com.company.chodocu.repository.ThanhPhoRepository;
-import org.springframework.transaction.annotation.Transactional;
+import com.company.chodocu.service.DiaChiService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -16,35 +12,17 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/dia-chi")
 public class DiaChiController {
-    private final ThanhPhoRepository thanhPhoRepository;
-    private final PhuongXaRepository phuongXaRepository;
+    private final DiaChiService service;
 
-    public DiaChiController(ThanhPhoRepository thanhPhoRepository, PhuongXaRepository phuongXaRepository) {
-        this.thanhPhoRepository = thanhPhoRepository;
-        this.phuongXaRepository = phuongXaRepository;
-    }
+    public DiaChiController(DiaChiService service) { this.service = service; }
 
     @GetMapping("/thanh-pho")
-    @Transactional(readOnly = true)
     public List<Map<String, Object>> danhSachThanhPho() {
-        return thanhPhoRepository.findAll().stream()
-                .map(this::thanhPhoDto)
-                .toList();
+        return service.danhSachThanhPho();
     }
 
     @GetMapping("/thanh-pho/{idThanhPho}/phuong-xa")
-    @Transactional(readOnly = true)
     public List<Map<String, Object>> danhSachPhuongXa(@PathVariable Integer idThanhPho) {
-        return phuongXaRepository.findAllByThanhPho_IdOrderByTenPhuongXaAsc(idThanhPho).stream()
-                .map(this::phuongXaDto)
-                .toList();
-    }
-
-    private Map<String, Object> thanhPhoDto(ThanhPho item) {
-        return Map.of("id", item.getId(), "tenThanhPho", item.getTenThanhPho());
-    }
-
-    private Map<String, Object> phuongXaDto(PhuongXa item) {
-        return Map.of("id", item.getId(), "tenPhuongXa", item.getTenPhuongXa(), "idThanhPho", item.getThanhPho().getId());
+        return service.danhSachPhuongXa(idThanhPho);
     }
 }

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
+import { useChatRealtime } from "../../contexts/ChatRealtimeContext";
 import MaterialIcon from "../common/MaterialIcon";
 
 const itemClass =
@@ -12,6 +13,8 @@ export default function UserMenu() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const ref = useRef<HTMLDetailsElement>(null);
+  const { unread: chatUnread } = useChatRealtime();
+  const chatBadge = chatUnread > 99 ? "99+" : String(chatUnread);
 
   // Đóng menu khi đổi trang hoặc bấm ra ngoài.
   useEffect(() => {
@@ -31,7 +34,8 @@ export default function UserMenu() {
       <Link
         to="/dang-nhap"
         aria-label="Đăng nhập"
-        className="w-10 h-10 rounded-full bg-primary flex items-center justify-center shrink-0 text-on-primary hover:bg-on-primary-fixed-variant transition-colors"
+        title="Đăng nhập / Đăng ký"
+        className="header-auth-link w-10 h-10 rounded-full bg-primary flex items-center justify-center shrink-0 text-on-primary hover:bg-on-primary-fixed-variant transition-colors"
       >
         <MaterialIcon
           name="person"
@@ -47,10 +51,17 @@ export default function UserMenu() {
       className="relative shrink-0"
     >
       <summary
-        aria-label="Tài khoản"
-        className="list-none cursor-pointer w-10 h-10 rounded-full bg-primary text-on-primary flex items-center justify-center font-button-text text-button-text [&::-webkit-details-marker]:hidden"
+        aria-label={chatUnread > 0 ? `Tài khoản, ${chatUnread} tin nhắn chưa đọc` : "Tài khoản"}
+        className="relative list-none cursor-pointer w-10 h-10 rounded-full bg-primary text-on-primary flex items-center justify-center font-button-text text-button-text [&::-webkit-details-marker]:hidden"
       >
         {user.hoTen.trim().charAt(0).toUpperCase() || "?"}
+        {/* Màn hình nhỏ ẩn icon Chat trên header -> báo tin chưa đọc bằng chấm trên avatar. */}
+        {chatUnread > 0 && (
+          <span
+            className="sm:hidden absolute top-[-2px] right-[-2px] w-[12px] h-[12px] rounded-full bg-error ring-2 ring-surface-container-lowest"
+            aria-hidden="true"
+          />
+        )}
       </summary>
       <div className="absolute right-0 top-full mt-space-sm w-64 p-space-sm bg-surface-container-lowest rounded-xl shadow-[0_8px_30px_rgba(0,0,0,0.12)] z-50">
         <div className="px-space-md pt-space-xs pb-space-sm mb-space-xs border-b border-surface-variant">
@@ -123,6 +134,11 @@ export default function UserMenu() {
             size={20}
           />{" "}
           Tin nhắn
+          {chatUnread > 0 && (
+            <span className="ml-auto min-w-[20px] h-[20px] px-1 rounded-full bg-error text-on-error text-[11px] font-bold leading-[20px] text-center">
+              {chatBadge}
+            </span>
+          )}
         </Link>
         <Link
           to="/dich-vu"

@@ -103,6 +103,12 @@ export interface BaiDang {
   tenDanhMuc: string;
   tenThanhPho: string;
   anhs: string[];
+  maTin?: string;
+  tenPhuongXa?: string | null;
+  luotXem?: number;
+  coThuongLuong?: boolean;
+  /** Tin đang được đẩy (ưu tiên hiển thị). */
+  dangDay?: boolean;
 }
 export interface TaoBaiDangRequest {
   tieuDe: string;
@@ -117,10 +123,22 @@ export interface TaoBaiDangRequest {
   diaChiChiTiet: string;
   urlAnhs: string[];
 }
+/** Kiểu sắp xếp kết quả tìm kiếm (BE: GET /api/bai-dang?sapXep=...). "phuHop" chỉ có tác dụng khi có từ khoá. */
+export type SapXepBaiDang = "uuTien" | "phuHop" | "moiNhat" | "cuNhat" | "giaTang" | "giaGiam" | "xemNhieu";
+
 export interface TimBaiDangParams {
+  /** Không phân biệt hoa/thường và dấu; nhiều từ thì mỗi từ đều phải khớp. */
+  tuKhoa?: string;
+  /** Gồm cả danh mục con. */
   idDanhMuc?: number;
   idThanhPho?: number;
-  tuKhoa?: string;
+  idPhuongXa?: number;
+  giaTu?: number;
+  giaDen?: number;
+  /** Chỉ tin đăng trong N ngày gần đây. */
+  trongNgay?: number;
+  coThuongLuong?: boolean;
+  sapXep?: SapXepBaiDang;
   page?: number;
   pageSize?: number;
 }
@@ -176,6 +194,12 @@ export interface HoiThoai {
   tenNguoiDungKia: string;
   anhNguoiDungKia: string | null;
   tinNhanCuoi: string | null;
+  /** Thời điểm tin cuối (ISO), null nếu chưa có tin. */
+  thoiGianCuoi: string | null;
+  /** Người gửi tin cuối, null nếu chưa có tin. */
+  idNguoiGuiCuoi: number | null;
+  /** Tin cuối đã được người nhận xem chưa. */
+  daXemCuoi: boolean;
 }
 export interface TinNhan {
   id: number;
@@ -186,9 +210,12 @@ export interface TinNhan {
   ngayTao: string;
 }
 export interface LichSuTimKiem {
-  id: number;
   tuKhoa: string;
   ngayTao: string;
+}
+export interface TuKhoaPhoBien {
+  tuKhoa: string;
+  soLan: number;
 }
 
 // ---- Banner / dịch vụ / thanh toán ----

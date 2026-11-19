@@ -7,6 +7,7 @@ import { ToastProvider } from "./contexts/ToastContext";
 import { AuthProvider } from "./contexts/AuthContext";
 import { FavoritesProvider } from "./contexts/FavoritesContext";
 import { NotificationProvider } from "./contexts/NotificationContext";
+import { ChatRealtimeProvider } from "./contexts/ChatRealtimeContext";
 import "./index.css";
 import "./styles/tailwind.css";
 
@@ -18,7 +19,9 @@ createRoot(document.getElementById("root")!).render(
           <AuthProvider>
             <FavoritesProvider>
               <NotificationProvider>
-                <App />
+                <ChatRealtimeProvider>
+                  <App />
+                </ChatRealtimeProvider>
               </NotificationProvider>
             </FavoritesProvider>
           </AuthProvider>

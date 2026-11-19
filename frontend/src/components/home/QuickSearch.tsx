@@ -1,10 +1,12 @@
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { diaChiApi } from "../../api/diaChi";
+import { timKiemApi } from "../../api/timKiem";
 import { useFetch } from "../../hooks/useFetch";
 import MaterialIcon from "../common/MaterialIcon";
 
-const HOT_KEYWORDS = [
+/** Dùng khi chưa có dữ liệu thống kê từ khoá phổ biến. */
+const HOT_KEYWORDS_MAC_DINH = [
   "iPhone 15 Pro Max",
   "MacBook Air M1",
   "Honda Vision 2022",
@@ -18,6 +20,9 @@ export default function QuickSearch() {
   const [q, setQ] = useState("");
   const [city, setCity] = useState("");
   const cities = useFetch(() => diaChiApi.thanhPho(), []);
+  const popular = useFetch(() => timKiemApi.phoBien(5).catch(() => []), []);
+  const hotKeywords =
+    popular.data && popular.data.length >= 3 ? popular.data.map((p) => p.tuKhoa) : HOT_KEYWORDS_MAC_DINH;
 
   const go = (keyword: string, thanhPho = city) => {
     const params = new URLSearchParams();
@@ -125,7 +130,7 @@ export default function QuickSearch() {
           />{" "}
           Gợi ý hot:
         </span>
-        {HOT_KEYWORDS.map((k) => (
+        {hotKeywords.map((k) => (
           <button
             key={k}
             type="button"

@@ -3,6 +3,9 @@ import type { BaiDang, PagedResult, TaoBaiDangRequest, TimBaiDangParams } from "
 
 export const baiDangApi = {
   tim: (params: TimBaiDangParams) => client.get<PagedResult<BaiDang>>("/bai-dang", { params }).then((r) => r.data),
+  /** Gợi ý tiêu đề khi đang gõ (cần ít nhất 2 ký tự). */
+  goiY: (q: string, signal?: AbortSignal) =>
+    client.get<string[]>("/bai-dang/goi-y", { params: { q }, signal }).then((r) => r.data),
   noiBat: (soLuong = 12) => client.get<BaiDang[]>("/bai-dang/noi-bat", { params: { soLuong } }).then((r) => r.data),
   chiTiet: (id: number) => client.get<BaiDang>(`/bai-dang/${id}`).then((r) => r.data),
   tao: (data: TaoBaiDangRequest) => client.post<BaiDang>("/bai-dang", data).then((r) => r.data),

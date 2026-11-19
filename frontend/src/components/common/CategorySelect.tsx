@@ -7,11 +7,13 @@ interface Props {
   placeholder?: string;
   id?: string;
   required?: boolean;
+  /** Cho chọn cả danh mục cha (dùng khi lọc tìm kiếm: BE trả về tin của mọi danh mục con). */
+  allowParent?: boolean;
 }
 
 /**
- * Chỉ chọn được danh mục "lá": bài đăng gắn với danh mục con, và BE lọc theo đúng idDanhMuc của bài.
- * Danh mục gốc không có con thì tự nó là lá.
+ * Mặc định chỉ chọn được danh mục "lá" (khi đăng tin, bài phải gắn với danh mục con).
+ * Danh mục gốc không có con thì tự nó là lá. Với allowParent, mỗi nhóm có thêm mục "Tất cả …".
  */
 export default function CategorySelect({
   tree,
@@ -20,6 +22,7 @@ export default function CategorySelect({
   placeholder = "Tất cả danh mục",
   id,
   required,
+  allowParent = false,
 }: Props) {
   return (
     <select
@@ -35,6 +38,7 @@ export default function CategorySelect({
             key={root.id}
             label={root.tenDanhMuc}
           >
+            {allowParent && <option value={root.id}>Tất cả {root.tenDanhMuc}</option>}
             {root.danhMucCons.map((c) => (
               <option
                 key={c.id}

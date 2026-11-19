@@ -33,11 +33,14 @@ public class SecurityConfig {
       ApiSecurityErrorWriter errors) throws Exception {
     return http.csrf(c -> c.disable()).sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(a -> a
+            // SSE (/api/tin-nhan/su-kien) ghi dữ liệu trong ASYNC dispatch; request gốc đã được xác thực bằng JWT,
+            // nên không kiểm tra lại ở lượt dispatch này (filter JWT không chạy lại cho ASYNC/ERROR).
+            .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ASYNC, jakarta.servlet.DispatcherType.ERROR).permitAll()
             .requestMatchers("/api/auth/**", "/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**",
                 "/actuator/health")
             .permitAll()
             .requestMatchers(HttpMethod.GET, "/api/dia-chi/**", "/api/danh-muc", "/api/banner", "/api/dich-vu",
-                "/api/bai-dang/**")
+                "/api/bai-dang/**", "/api/tim-kiem/pho-bien")
             .permitAll()
             .anyRequest().authenticated())
         .exceptionHandling(e -> e

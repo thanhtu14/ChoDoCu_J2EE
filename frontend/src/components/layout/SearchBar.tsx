@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { diaChiApi } from "../../api/diaChi";
 import { useFetch } from "../../hooks/useFetch";
+import { useSearchSuggestions } from "../../hooks/useSearchSuggestions";
 import MaterialIcon from "../common/MaterialIcon";
 
 /** Ô tìm kiếm trên header: chọn khu vực (thành phố) + từ khoá → /tim-kiem?q=…&thanhPho=… */
@@ -11,6 +12,9 @@ export default function SearchBar() {
   const cities = useFetch(() => diaChiApi.thanhPho(), []);
   const [q, setQ] = useState("");
   const [city, setCity] = useState("");
+  const [typed, setTyped] = useState(false);
+  // Chỉ gợi ý khi người dùng đang gõ (không gợi ý cho giá trị lấy từ URL).
+  const suggestions = useSearchSuggestions(typed ? q : "");
 
   // Đang ở trang tìm kiếm thì đồng bộ ô tìm với URL.
   useEffect(() => {
@@ -27,6 +31,7 @@ export default function SearchBar() {
     if (city) p.set("thanhPho", city);
     const qs = p.toString();
     navigate(qs ? `/tim-kiem?${qs}` : "/tim-kiem");
+    setTyped(false);
   };
 
   return (
@@ -67,7 +72,12 @@ export default function SearchBar() {
       <input
         type="text"
         value={q}
-        onChange={(e) => setQ(e.target.value)}
+        onChange={(e) => {
+          setQ(e.target.value);
+          setTyped(true);
+        }}
+        list="header-search-suggest"
+        autoComplete="off"
         aria-label="Từ khoá tìm kiếm"
         placeholder="Tìm kiếm đồ cũ, xe máy, điện thoại, nội thất..."
         className="flex-1 min-w-0 bg-transparent border-0 px-space-sm font-body-2 text-body-2 text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:shadow-none"
@@ -82,6 +92,14 @@ export default function SearchBar() {
         />
         <span className="hidden lg:inline">Tìm</span>
       </button>
+      <datalist id="header-search-suggest">
+        {suggestions.map((s) => (
+          <option
+            key={s}
+            value={s}
+          />
+        ))}
+      </datalist>
     </form>
   );
 }

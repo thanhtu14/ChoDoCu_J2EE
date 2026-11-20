@@ -44,6 +44,9 @@ public class ThanhToan extends BaseEntity {
     @Column(name = "ngayTao", nullable = false)
     private LocalDateTime ngayTao = LocalDateTime.now();
 
+    @Column(name = "ngayHetHanThanhToan")
+    private LocalDateTime ngayHetHanThanhToan;
+
     @Column(name = "ngayThanhToan")
     private LocalDateTime ngayThanhToan;
 }

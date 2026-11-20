@@ -28,6 +28,7 @@ import ProfilePage from "./pages/account/ProfilePage";
 import MyPosts from "./pages/account/MyPosts";
 import ChangePassword from "./pages/account/ChangePassword";
 import CheckoutPage from "./pages/payment/CheckoutPage";
+import PaymentResultPage from "./pages/payment/PaymentResultPage";
 import AdminLoginPage from "./pages/auth/AdminLoginPage";
 import AdminTransactions from "./pages/admin/AdminTransactions";
 import AdminServices from "./pages/admin/AdminServices";
@@ -71,6 +72,10 @@ export default function App() {
           <Route
             path="dich-vu"
             element={<ServicesPage />}
+          />
+          <Route
+            path="thanh-toan/ket-qua"
+            element={<PaymentResultPage />}
           />
           <Route
             path="thanh-toan/:idDichVu"

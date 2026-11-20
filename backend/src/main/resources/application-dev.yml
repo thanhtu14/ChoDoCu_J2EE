@@ -1,8 +1,8 @@
 spring:
   datasource:
-    url: jdbc:sqlserver://localhost:1436;databaseName=ChoDoCu;encrypt=true;trustServerCertificate=true;sendStringParametersAsUnicode=true
+    url: jdbc:sqlserver://localhost:1434;databaseName=ChoDoCu;encrypt=true;trustServerCertificate=true;sendStringParametersAsUnicode=true
     username: sa
-    password: "ChoDoCu2026Pass"
+    password: "ChoDoCuJ2EE@"
     driver-class-name: com.microsoft.sqlserver.jdbc.SQLServerDriver
   jpa:
     properties:
@@ -43,6 +43,20 @@ app:
   mail:
     from: ${MAIL_FROM:no-reply@chodocu.local}
     reset-url: ${PASSWORD_RESET_URL:http://localhost:5173/quen-mat-khau}
+  payment:
+    expiry-scan-ms: ${PAYMENT_EXPIRY_SCAN_MS:30000}
+    frontend-return-url: ${PAYMENT_FRONTEND_RETURN_URL:http://localhost:5173/thanh-toan/ket-qua}
+    vnpay:
+      tmn-code: ${VNPAY_TMN_CODE:}
+      hash-secret: ${VNPAY_HASH_SECRET:}
+      pay-url: ${VNPAY_PAY_URL:https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
+      ipn-url: ${VNPAY_IPN_URL:}
+    momo:
+      partner-code: ${MOMO_PARTNER_CODE:}
+      access-key: ${MOMO_ACCESS_KEY:}
+      secret-key: ${MOMO_SECRET_KEY:}
+      create-url: ${MOMO_CREATE_URL:https://test-payment.momo.vn/v2/gateway/api/create}
+      ipn-url: ${MOMO_IPN_URL:}
 
 server:
   port: 8080

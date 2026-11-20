@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { dichVuApi } from "../../api/dichVu";
 import MaterialIcon from "../../components/common/MaterialIcon";
@@ -11,7 +11,6 @@ import type { MuaDichVuResponse } from "../../types";
 import { getErrorMessage } from "../../utils/error";
 import { formatPrice } from "../../utils/format";
 
-const METHODS = ["MoMo", "VNPay", "ChuyenKhoan"];
 const PLAN_DETAILS = [
   { tag: "Khởi đầu", subtitle: "Dành cho tin bán lẻ", button: "Chọn gói này" },
   { tag: "Gói linh hoạt", subtitle: "Tiếp cận nhiều khách hàng", button: "Mua gói này" },
@@ -25,9 +24,10 @@ export default function ServicesPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const { data, loading, error, reload } = useFetch(() => dichVuApi.danhSach(), []);
-  const [method, setMethod] = useState(METHODS[0]);
   const [busyId, setBusyId] = useState<number | null>(null);
-  const [order, setOrder] = useState<MuaDichVuResponse | null>(null);
+  const [pending, setPending] = useState<MuaDichVuResponse[]>([]);
+  const [history, setHistory] = useState<MuaDichVuResponse[]>([]);
+  const [now, setNow] = useState(Date.now());
   const [historyFilter, setHistoryFilter] = useState("Tất cả");
   const [period, setPeriod] = useState("all");
   const visiblePlans = (data ?? []).filter(
@@ -40,6 +40,25 @@ export default function ServicesPage() {
           : plan.thoiGianDichVu > 45),
   );
 
+  useEffect(() => {
+    if (user) {
+      dichVuApi.dangCho()
+        .then((items) => Promise.all(items.map((item) => item.ngayHetHanThanhToan
+          ? item
+          : dichVuApi.batDauTiepTuc(item.idThanhToan))))
+        .then((items) => setPending(items.filter((item) => item.trangThai === "ChoXuLy")))
+        .catch(() => setPending([]));
+      dichVuApi.lichSu().then(setHistory).catch(() => setHistory([]));
+    } else { setPending([]); setHistory([]); }
+  }, [user]);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const visibleHistory = history.filter((item) => historyFilter === "Tất cả"
+    || (historyFilter === "Đang hoạt động" && item.trangThaiMuaDichVu === "HoatDong")
+    || (historyFilter === "Hết hạn" && item.trangThaiMuaDichVu === "HetHan"));
+
   const buy = async (id: number) => {
     if (!user) {
       toast("Đăng nhập để mua dịch vụ.", "info");
@@ -47,7 +66,7 @@ export default function ServicesPage() {
     }
     setBusyId(id);
     try {
-      navigate(`/thanh-toan/${id}`, { state: { phuongThucTT: method } });
+      navigate(`/thanh-toan/${id}`);
     } catch (err) {
       toast(getErrorMessage(err), "error");
     } finally {
@@ -55,18 +74,22 @@ export default function ServicesPage() {
     }
   };
 
-  const confirm = async (ok: boolean) => {
-    if (!order) return;
+  const continuePayment = async (payment: MuaDichVuResponse) => {
     try {
-      await dichVuApi.xacNhan(order.idThanhToan, ok);
-      toast(
-        ok ? "Thanh toán thành công." : "Đã ghi nhận thanh toán thất bại.",
-        ok ? "ok" : "info",
-      );
-      setOrder(null);
+      const resumed = await dichVuApi.tiepTuc(payment.idThanhToan);
+      if (resumed.paymentUrl) window.location.assign(resumed.paymentUrl);
+      else toast("Hóa đơn đã hết hạn và được chuyển sang thất bại. Vui lòng tạo giao dịch mới.", "info");
     } catch (err) {
       toast(getErrorMessage(err), "error");
     }
+  };
+
+  const cancelPayment = async (payment: MuaDichVuResponse) => {
+    try {
+      await dichVuApi.huy(payment.idThanhToan);
+      setPending((current) => current.filter((item) => item.idThanhToan !== payment.idThanhToan));
+      toast("Hóa đơn đã được hủy.", "info");
+    } catch (err) { toast(getErrorMessage(err), "error"); }
   };
 
   return (
@@ -170,31 +193,16 @@ export default function ServicesPage() {
           </button>
         </div>
 
-        {order && (
-          <div
-            className="service-order"
-            role="status"
-          >
-            <strong>
-              Đơn #{order.idMuaDichVu}: {order.tenDichVu} — {formatPrice(order.tongTien)}
-            </strong>
-            <p>Thanh toán đang ở chế độ thử nghiệm.</p>
-            <div>
-              <button
-                type="button"
-                onClick={() => void confirm(true)}
-              >
-                Giả lập thanh toán thành công
-              </button>
-              <button
-                type="button"
-                onClick={() => void confirm(false)}
-              >
-                Giả lập thất bại
-              </button>
-            </div>
-          </div>
-        )}
+        {pending.length > 0 && <div className="service-order" role="status">
+          <strong>Bạn có hóa đơn đang chờ thanh toán (hiệu lực 5 phút).</strong>
+          {pending.map((payment) => <div key={payment.idThanhToan}>
+            <span>#{payment.idThanhToan} · {payment.tenDichVu} · {formatPrice(payment.tongTien)}
+              {payment.ngayHetHanThanhToan && (() => { const remain = Math.max(0, Math.ceil((Date.parse(payment.ngayHetHanThanhToan) - now) / 1000)); return ` · Còn ${Math.floor(remain / 60)}:${String(remain % 60).padStart(2, "0")}`; })()}
+            </span>
+            <button type="button" onClick={() => void continuePayment(payment)}>Tiếp tục thanh toán</button>
+            <button type="button" onClick={() => void cancelPayment(payment)}>Hủy hóa đơn</button>
+          </div>)}
+        </div>}
 
         {loading ? (
           <Spinner />
@@ -288,7 +296,7 @@ export default function ServicesPage() {
               sử dụng
             </p>
           </div>
-          <span>Đã chi 0đ (tích lũy)</span>
+          <span>Đã chi {formatPrice(history.filter((item) => item.trangThai === "ThanhCong").reduce((sum, item) => sum + item.tongTien, 0))} (tích lũy)</span>
           <div className="service-history-tabs">
             {["Tất cả", "Đang hoạt động", "Hết hạn"].map((f) => (
               <button
@@ -319,21 +327,21 @@ export default function ServicesPage() {
                   "Quyền lợi gói",
                   "Số tiền",
                   "Phương thức",
-                  "Hành động",
+                  "Trạng thái",
                 ].map((h) => (
                   <th key={h}>{h}</th>
                 ))}
               </tr>
             </thead>
-            <tbody>
-              <tr>
-                <td colSpan={7}>
-                  {user
-                    ? "Lịch sử giao dịch sẽ hiển thị sau khi API lịch sử mua dịch vụ được triển khai."
-                    : "Đăng nhập để xem lịch sử giao dịch của bạn."}
-                </td>
-              </tr>
-            </tbody>
+            <tbody>{!user ? <tr><td colSpan={7}>Đăng nhập để xem lịch sử giao dịch của bạn.</td></tr>
+              : visibleHistory.length === 0 ? <tr><td colSpan={7}>Chưa có giao dịch phù hợp.</td></tr>
+              : visibleHistory.map((item) => <tr key={item.idThanhToan}>
+                <td>#{item.idThanhToan}</td><td>{item.tenDichVu}</td>
+                <td>{new Date(item.ngayMua).toLocaleString("vi-VN")}{item.ngayHetHanThanhToan && item.trangThai === "ChoXuLy" ? <small> Hạn trả: {new Date(item.ngayHetHanThanhToan).toLocaleTimeString("vi-VN")}</small> : null}</td>
+                <td>{item.trangThaiMuaDichVu === "HoatDong" ? "Đã kích hoạt" : item.trangThaiMuaDichVu === "HetHan" ? "Không còn hiệu lực" : "Chờ thanh toán"}</td>
+                <td>{formatPrice(item.tongTien)}</td><td>{item.providerCode}</td>
+                <td><span className={`tx-status tx-status-${item.trangThai.toLowerCase()}`}>{item.trangThai}</span></td>
+              </tr>)}</tbody>
           </table>
         </div>
       </section>

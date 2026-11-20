@@ -1,2 +1,4 @@
 .m2repo/
 backend/target/
+backend/src/main/resources/application-dev.yml
+/.env

@@ -29,7 +29,7 @@ export default function CheckoutPage() {
   const [coupon, setCoupon] = useState("");
   const [discount, setDiscount] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [order, setOrder] = useState<MuaDichVuResponse | null>(null);
+  const [pendingPayment, setPendingPayment] = useState<MuaDichVuResponse | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -54,6 +54,20 @@ export default function CheckoutPage() {
     };
   }, [idDichVu]);
 
+  useEffect(() => {
+    if (!user || !idDichVu) return;
+    let active = true;
+    dichVuApi.dangCho().then(async (items) => {
+      const existing = items.find((item) => String(item.idDichVu) === idDichVu);
+      if (!existing) return null;
+      return existing.ngayHetHanThanhToan
+        ? existing
+        : dichVuApi.batDauTiepTuc(existing.idThanhToan);
+    }).then((payment) => { if (active) setPendingPayment(payment); })
+      .catch(() => { if (active) setPendingPayment(null); });
+    return () => { active = false; };
+  }, [user, idDichVu]);
+
   const total = useMemo(
     () => Math.max(0, (plan?.gia ?? 0) - discount),
     [plan, discount],
@@ -75,7 +89,9 @@ export default function CheckoutPage() {
 
     setBusy(true);
     try {
-      setOrder(await dichVuApi.mua(plan.id, method));
+      const payment = await dichVuApi.mua(plan.id, method);
+      if (!payment.paymentUrl) throw new Error("Cổng thanh toán chưa trả về đường dẫn thanh toán.");
+      window.location.assign(payment.paymentUrl);
     } catch (err) {
       toast(getErrorMessage(err), "error");
     } finally {
@@ -83,25 +99,23 @@ export default function CheckoutPage() {
     }
   };
 
-  const finish = async (success: boolean) => {
-    if (!order) return;
-
+  const continuePending = async () => {
+    if (!pendingPayment) return;
     setBusy(true);
     try {
-      await dichVuApi.xacNhan(order.idThanhToan, success);
-      toast(
-        success
-          ? "Thanh toán thành công."
-          : "Đã ghi nhận thanh toán thất bại.",
-        success ? "ok" : "info",
-      );
-      if (success) navigate("/dich-vu");
-      else setOrder(null);
-    } catch (err) {
-      toast(getErrorMessage(err), "error");
-    } finally {
-      setBusy(false);
-    }
+      const resumed = await dichVuApi.tiepTuc(pendingPayment.idThanhToan);
+      if (resumed.paymentUrl) window.location.assign(resumed.paymentUrl);
+      else { setPendingPayment(null); toast("Giao dịch đã hết hạn hoặc hoàn tất.", "info"); }
+    } catch (err) { toast(getErrorMessage(err), "error"); }
+    finally { setBusy(false); }
+  };
+
+  const cancelPending = async () => {
+    if (!pendingPayment) return;
+    setBusy(true);
+    try { await dichVuApi.huy(pendingPayment.idThanhToan); setPendingPayment(null); toast("Đã hủy giao dịch đang chờ.", "info"); }
+    catch (err) { toast(getErrorMessage(err), "error"); }
+    finally { setBusy(false); }
   };
 
   if (loading) {
@@ -139,7 +153,7 @@ export default function CheckoutPage() {
         </div>
         <span className="pay-order-id">
           <MaterialIcon name="confirmation_number" size={14} />
-          Mã đơn: PRO-{plan.id}
+          Gói dịch vụ #{plan.id}
         </span>
       </div>
 
@@ -191,46 +205,28 @@ export default function CheckoutPage() {
             discount={discount}
           />
           <PaymentMethods value={method} onChange={setMethod} />
+          {pendingPayment && <div className="pay-test-notice" role="status">
+            <strong>Bạn đang có hóa đơn chờ thanh toán</strong>
+            <span>#{pendingPayment.idThanhToan} · {pendingPayment.tenDichVu} · {formatPrice(pendingPayment.tongTien)}. Cửa sổ tiếp tục có hiệu lực 5 phút kể từ lúc bạn quay lại.</span>
+            <div>
+              <button type="button" disabled={busy} onClick={() => void cancelPending()}>Hủy giao dịch</button>
+              <button type="button" disabled={busy} onClick={() => void continuePending()}>Tiếp tục thanh toán</button>
+            </div>
+          </div>}
           <button
             className="pay-submit"
             type="button"
             disabled={busy}
-            onClick={() => void (order ? finish(true) : confirm())}
+            onClick={() => void (pendingPayment ? continuePending() : confirm())}
           >
-            <MaterialIcon
-              name={order ? "check_circle" : "verified_user"}
-              size={17}
-            />
+            <MaterialIcon name="verified_user" size={17} />
             {busy
               ? "Đang xử lý…"
-              : order
-                ? `XÁC NHẬN THANH TOÁN · ${formatPrice(order.tongTien)}`
-                : `XÁC NHẬN THANH TOÁN · ${formatPrice(total)}`}
+              : pendingPayment
+                ? `TIẾP TỤC THANH TOÁN · ${formatPrice(pendingPayment.tongTien)}`
+                : `ĐẾN CỔNG THANH TOÁN · ${formatPrice(total)}`}
             <MaterialIcon name="arrow_forward" size={17} />
           </button>
-
-          {order && (
-            <div className="pay-test-notice" role="status">
-              <strong>Đơn #{order.idMuaDichVu} đã được tạo.</strong>
-              <span>Chế độ thử nghiệm: xác nhận kết quả giao dịch.</span>
-              <div>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void finish(false)}
-                >
-                  Thanh toán thất bại
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void finish(true)}
-                >
-                  Thành công
-                </button>
-              </div>
-            </div>
-          )}
 
           <div className="pay-assurances">
             <span>

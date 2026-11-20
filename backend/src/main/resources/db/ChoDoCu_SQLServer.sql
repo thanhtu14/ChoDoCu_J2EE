@@ -326,6 +326,7 @@ CREATE TABLE [thanhToan] (
     [tongTien] decimal(18,2) NOT NULL,
     [trangThai] nvarchar(50) NOT NULL,
     [ngayTao] datetime2 NOT NULL,
+    [ngayHetHanThanhToan] datetime2 NULL,
     [ngayThanhToan] datetime2 NULL,
     CONSTRAINT [PK_thanhToan] PRIMARY KEY ([idThanhToan]),
     CONSTRAINT [FK_thanhToan_muaDichVu_idMuaDichVu] FOREIGN KEY ([idMuaDichVu]) REFERENCES [muaDichVu] ([idMuaDichVu]) ON DELETE NO ACTION,

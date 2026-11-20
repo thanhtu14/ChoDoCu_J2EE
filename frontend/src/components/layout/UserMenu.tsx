@@ -1,4 +1,3 @@
-import { useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
 import { useChatRealtime } from "../../contexts/ChatRealtimeContext";
@@ -12,22 +11,8 @@ export default function UserMenu() {
   const { user, logout, isStaff } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const ref = useRef<HTMLDetailsElement>(null);
   const { unread: chatUnread } = useChatRealtime();
   const chatBadge = chatUnread > 99 ? "99+" : String(chatUnread);
-
-  // Đóng menu khi đổi trang hoặc bấm ra ngoài.
-  useEffect(() => {
-    ref.current?.removeAttribute("open");
-  }, [pathname]);
-  useEffect(() => {
-    const onDown = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node))
-        ref.current.removeAttribute("open");
-    };
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
-  }, []);
 
   if (!user) {
     return (
@@ -46,13 +31,12 @@ export default function UserMenu() {
   }
 
   return (
-    <details
-      ref={ref}
-      className="relative shrink-0"
-    >
+    <div className="user-menu relative shrink-0">
       <summary
         aria-label={chatUnread > 0 ? `Tài khoản, ${chatUnread} tin nhắn chưa đọc` : "Tài khoản"}
-        className="relative list-none cursor-pointer w-10 h-10 rounded-full bg-primary text-on-primary flex items-center justify-center font-button-text text-button-text [&::-webkit-details-marker]:hidden"
+        className="user-menu-trigger relative list-none w-10 h-10 rounded-full bg-primary text-on-primary flex items-center justify-center font-button-text text-button-text"
+        tabIndex={0}
+        role="button"
       >
         {user.hoTen.trim().charAt(0).toUpperCase() || "?"}
         {/* Màn hình nhỏ ẩn icon Chat trên header -> báo tin chưa đọc bằng chấm trên avatar. */}
@@ -63,7 +47,7 @@ export default function UserMenu() {
           />
         )}
       </summary>
-      <div className="absolute right-0 top-full mt-space-sm w-64 p-space-sm bg-surface-container-lowest rounded-xl shadow-[0_8px_30px_rgba(0,0,0,0.12)] z-50">
+      <div className="user-menu-dropdown absolute right-0 top-full w-64 p-space-sm bg-surface-container-lowest rounded-xl shadow-[0_8px_30px_rgba(0,0,0,0.12)] z-50" aria-label="Danh mục tài khoản">
         <div className="px-space-md pt-space-xs pb-space-sm mb-space-xs border-b border-surface-variant">
           <strong className="block font-button-text text-button-text text-on-surface truncate">
             {user.hoTen}
@@ -165,6 +149,6 @@ export default function UserMenu() {
           Đăng xuất
         </button>
       </div>
-    </details>
+    </div>
   );
 }

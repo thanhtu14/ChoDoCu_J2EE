@@ -238,8 +238,14 @@ export interface DichVu {
 export interface MuaDichVuResponse {
   idMuaDichVu: number;
   idThanhToan: number;
+  idNguoiDung: number;
+  idDichVu: number;
   tenDichVu: string;
   tongTien: number;
   trangThai: string;
-  ngayTao: string;
+  ngayMua: string;
+  ngayHetHanThanhToan: string | null;
+  providerCode: string;
+  paymentUrl: string | null;
+  trangThaiMuaDichVu: string;
 }

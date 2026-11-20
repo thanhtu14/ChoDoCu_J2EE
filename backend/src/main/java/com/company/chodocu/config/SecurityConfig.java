@@ -37,7 +37,7 @@ public class SecurityConfig {
             // nên không kiểm tra lại ở lượt dispatch này (filter JWT không chạy lại cho ASYNC/ERROR).
             .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ASYNC, jakarta.servlet.DispatcherType.ERROR).permitAll()
             .requestMatchers("/api/auth/**", "/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**",
-                "/actuator/health")
+                "/actuator/health", "/api/thanh-toan/callback/**")
             .permitAll()
             .requestMatchers(HttpMethod.GET, "/api/dia-chi/**", "/api/danh-muc", "/api/banner", "/api/dich-vu",
                 "/api/bai-dang/**", "/api/tim-kiem/pho-bien")

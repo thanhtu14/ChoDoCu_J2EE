@@ -2,3 +2,5 @@
 backend/target/
 backend/src/main/resources/application-dev.yml
 /.env
+frontend/.env
+frontend/.env.*.local

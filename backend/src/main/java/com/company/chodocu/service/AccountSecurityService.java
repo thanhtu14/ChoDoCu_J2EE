@@ -22,6 +22,9 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
+import java.time.LocalDateTime;
+import java.time.LocalDate;
+import java.util.*;
 
 @Service
 public class AccountSecurityService {
@@ -31,9 +34,38 @@ public class AccountSecurityService {
     private final EmailService email; private final byte[] key;
     private final NguoiDungMapper nguoiDungMapper;
     private final ThanhPhoRepository thanhPhos; private final PhuongXaRepository phuongXas;
+    public record MonthlyCount(String month, long count) {}
+    public record UserDashboard(long activeUsers, long currentPeriod, long previousPeriod, double changePercent) {}
     public AccountSecurityService(NguoiDungRepository users,MaXacThucRepository tokens,PasswordEncoder encoder,EmailService email,NguoiDungMapper nguoiDungMapper,ThanhPhoRepository thanhPhos,PhuongXaRepository phuongXas,@Value("${app.jwt.key}") String key){
         this.users=users;this.tokens=tokens;this.encoder=encoder;this.email=email;this.nguoiDungMapper=nguoiDungMapper;this.key=key.getBytes(StandardCharsets.UTF_8);
         this.thanhPhos=thanhPhos;this.phuongXas=phuongXas;
+    }
+
+    @Transactional(readOnly=true)
+    public UserDashboard dashboardQuanTri(LocalDate from, LocalDate to){
+        LocalDate today=LocalDate.now();
+        LocalDate startDate=from==null?today.with(java.time.DayOfWeek.MONDAY):from;
+        LocalDate endDate=to==null?startDate.plusDays(6):to;
+        LocalDate endExclusive=endDate.plusDays(1);
+        if(!endExclusive.isAfter(startDate)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Khoảng thời gian không hợp lệ.");
+        long periodDays=java.time.temporal.ChronoUnit.DAYS.between(startDate,endExclusive);
+        LocalDateTime start=startDate.atStartOfDay(), end=endExclusive.atStartOfDay();
+        LocalDateTime previous;
+        if (startDate.getMonthValue()==1 && startDate.getDayOfMonth()==1 && endDate.getMonthValue()==12 && endDate.getDayOfMonth()==31)
+            previous=start.minusYears(1);
+        else if (startDate.getDayOfMonth()==1 && endDate.plusDays(1).getDayOfMonth()==1)
+            previous=start.minusMonths(1);
+        else previous=start.minusDays(periodDays);
+        long current=users.countActiveUsersBetween(start,end), before=users.countActiveUsersBetween(previous,start);
+        return new UserDashboard(users.countActiveUsers(),current,before,before==0?(current==0?0:100):Math.round((current-before)*1000.0/before)/10.0);
+    }
+    @Transactional(readOnly=true)
+    public List<MonthlyCount> bieuDoDangKy(int months){
+        int span=Math.min(Math.max(months,1),36); LocalDateTime now=LocalDateTime.now();
+        LocalDateTime first=now.toLocalDate().withDayOfMonth(1).atStartOfDay().minusMonths(span-1L);
+        Map<String,Long> counts=new HashMap<>();
+        for(Object[] row:users.countRegistrationsByMonth(first,now.plusNanos(1))){String key=String.format("%04d-%02d",((Number)row[0]).intValue(),((Number)row[1]).intValue());counts.put(key,((Number)row[2]).longValue());}
+        List<MonthlyCount> result=new ArrayList<>(); for(int i=0;i<span;i++){var d=first.plusMonths(i);String key=String.format("%04d-%02d",d.getYear(),d.getMonthValue());result.add(new MonthlyCount(key,counts.getOrDefault(key,0L)));}return result;
     }
 
     @Transactional

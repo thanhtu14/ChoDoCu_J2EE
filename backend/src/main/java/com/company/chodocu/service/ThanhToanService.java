@@ -17,10 +17,16 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
+import java.time.LocalDate;
+import java.math.RoundingMode;
 import java.util.UUID;
 
 @Service
 public class ThanhToanService {
+    public record PaymentDashboard(BigDecimal revenue, double revenueChangePercent, long successfulTransactions,
+            long successfulToday) {
+    }
+
     private static final int PAYMENT_WINDOW_MINUTES = 5;
     private static final int PROVIDER_PAYMENT_WINDOW_MINUTES = 15;
     private final ThanhToanRepository paymentRepository;
@@ -31,14 +37,95 @@ public class ThanhToanService {
     private final PaymentGatewayRegistry gatewayRegistry;
 
     public ThanhToanService(ThanhToanRepository paymentRepository,
-                            MuaDichVuRepository purchaseRepository,
-                            PhuongThucThanhToanRepository methodRepository,
-                            DichVuRepository serviceRepository,
-                            NguoiDungRepository userRepository,
-                            PaymentGatewayRegistry gatewayRegistry) {
-        this.paymentRepository = paymentRepository; this.purchaseRepository = purchaseRepository; this.methodRepository = methodRepository;
-        this.serviceRepository = serviceRepository; this.userRepository = userRepository;
+            MuaDichVuRepository purchaseRepository,
+            PhuongThucThanhToanRepository methodRepository,
+            DichVuRepository serviceRepository,
+            NguoiDungRepository userRepository,
+            PaymentGatewayRegistry gatewayRegistry) {
+        this.paymentRepository = paymentRepository;
+        this.purchaseRepository = purchaseRepository;
+        this.methodRepository = methodRepository;
+        this.serviceRepository = serviceRepository;
+        this.userRepository = userRepository;
         this.gatewayRegistry = gatewayRegistry;
+    }
+
+    @Transactional(readOnly = true)
+    public PaymentDashboard dashboardQuanTri(LocalDate from, LocalDate to) {
+        LocalDate today = LocalDate.now();
+
+        LocalDate start = from == null
+                ? today.with(java.time.DayOfWeek.MONDAY)
+                : from;
+
+        LocalDate end = to == null
+                ? start.plusDays(7)
+                : to.plusDays(1);
+
+        if (!end.isAfter(start))
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Khoảng thời gian không hợp lệ.");
+
+        LocalDateTime fromTime = start.atStartOfDay();
+        LocalDateTime toTime = end.atStartOfDay();
+
+        long periodDays = java.time.Duration
+                .between(fromTime, toTime)
+                .toDays();
+
+        LocalDate lastDay = end.minusDays(1);
+
+        boolean calendarYear = start.getMonthValue() == 1
+                && start.getDayOfMonth() == 1
+                && lastDay.getMonthValue() == 12
+                && lastDay.getDayOfMonth() == 31;
+
+        boolean calendarMonth = start.getDayOfMonth() == 1
+                && lastDay.getDayOfMonth() == lastDay.lengthOfMonth();
+
+        LocalDateTime previousFrom = calendarYear
+                ? fromTime.minusYears(1)
+                : calendarMonth ? fromTime.minusMonths(1) : fromTime.minusDays(periodDays);
+
+        Object[] current = paymentSummaryRow(fromTime, toTime);
+        Object[] previous = paymentSummaryRow(previousFrom, fromTime);
+
+        BigDecimal revenue = toBigDecimal(current[0]);
+        BigDecimal before = toBigDecimal(previous[0]);
+
+        // Đổi tên biến để tránh trùng với LocalDate today
+        LocalDateTime todayStart = today.atStartOfDay();
+
+        Object[] todaySummary = paymentSummaryRow(
+                todayStart,
+                todayStart.plusDays(1));
+
+        double change = before.signum() == 0
+                ? (revenue.signum() == 0 ? 0 : 100)
+                : revenue.subtract(before)
+                        .multiply(BigDecimal.valueOf(100))
+                        .divide(before, 1, RoundingMode.HALF_UP)
+                        .doubleValue();
+
+        return new PaymentDashboard(
+                revenue,
+                change,
+                ((Number) current[1]).longValue(),
+                ((Number) todaySummary[1]).longValue());
+    }
+
+    private Object[] paymentSummaryRow(LocalDateTime from, LocalDateTime to) {
+        return paymentRepository.summarizeSuccessfulBetween(from, to).stream().findFirst()
+                .orElseGet(() -> new Object[] { BigDecimal.ZERO, 0L });
+    }
+
+    private BigDecimal toBigDecimal(Object value) {
+        if (value instanceof BigDecimal decimal)
+            return decimal;
+        if (value instanceof Number number)
+            return BigDecimal.valueOf(number.doubleValue());
+        return value == null ? BigDecimal.ZERO : new BigDecimal(value.toString());
     }
 
     @Transactional
@@ -50,10 +137,12 @@ public class ThanhToanService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Không tìm thấy người dùng."));
         DichVu service = serviceRepository.findById(request.idDichVu())
                 .filter(d -> "HoatDong".equalsIgnoreCase(d.getTrangThai()))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Gói dịch vụ không tồn tại hoặc đã ngừng bán."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Gói dịch vụ không tồn tại hoặc đã ngừng bán."));
         PhuongThucThanhToan method = methodRepository.findByTenPhuongThucIgnoreCaseAndTrangThai(
-                        provider.equals("VNPAY") ? "VNPay" : "MoMo", "HoatDong")
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Phương thức thanh toán chưa được kích hoạt."));
+                provider.equals("VNPAY") ? "VNPay" : "MoMo", "HoatDong")
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                        "Phương thức thanh toán chưa được kích hoạt."));
 
         List<ThanhToan> reusable = paymentRepository.findReusablePending(userId, service.getId(), method.getId(),
                 TrangThaiThanhToan.CHO_XU_LY, LocalDateTime.now());
@@ -64,14 +153,19 @@ public class ThanhToanService {
 
         LocalDateTime now = LocalDateTime.now();
         MuaDichVu purchase = new MuaDichVu();
-        purchase.setDichVu(service); purchase.setNguoiDung(user); purchase.setNgayMua(now);
+        purchase.setDichVu(service);
+        purchase.setNguoiDung(user);
+        purchase.setNgayMua(now);
         purchase.setTrangThai(TrangThaiMuaDichVu.CHO_THANH_TOAN);
         purchaseRepository.saveAndFlush(purchase);
         ThanhToan payment = new ThanhToan();
-        payment.setMuaDichVu(purchase); payment.setPhuongThucThanhToan(method);
-        payment.setTongTien(service.getGia()); payment.setTrangThai(TrangThaiThanhToan.CHO_XU_LY);
+        payment.setMuaDichVu(purchase);
+        payment.setPhuongThucThanhToan(method);
+        payment.setTongTien(service.getGia());
+        payment.setTrangThai(TrangThaiThanhToan.CHO_XU_LY);
         // Chưa bật cửa sổ 5 phút ở đây: người dùng còn đang ở cổng thanh toán.
-        payment.setNgayTao(now); payment.setNgayHetHanThanhToan(null);
+        payment.setNgayTao(now);
+        payment.setNgayHetHanThanhToan(null);
         payment.setMaGiaoDichNgoai("CDC" + UUID.randomUUID().toString().replace("-", "").substring(0, 24));
         paymentRepository.saveAndFlush(payment);
         String url = gateway.createPayment(payment, null, ipAddress);
@@ -85,7 +179,8 @@ public class ThanhToanService {
         if (payment.getTrangThai() != TrangThaiThanhToan.CHO_XU_LY)
             return toResponse(payment, null);
         if (payment.getNgayHetHanThanhToan() == null)
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Hãy quay lại trang dịch vụ để bắt đầu thời gian tiếp tục thanh toán.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Hãy quay lại trang dịch vụ để bắt đầu thời gian tiếp tục thanh toán.");
         PaymentGateway gateway = gatewayFor(payment);
         return toResponse(payment, gateway.createPayment(payment, null, ipAddress));
     }
@@ -125,7 +220,8 @@ public class ThanhToanService {
     @Transactional
     public void huy(Integer userId, Integer paymentId) {
         ThanhToan payment = getOwnedForUpdate(paymentId, userId);
-        if (payment.getTrangThai() == TrangThaiThanhToan.CHO_XU_LY) markFailed(payment, "CANCELLED");
+        if (payment.getTrangThai() == TrangThaiThanhToan.CHO_XU_LY)
+            markFailed(payment, "CANCELLED");
     }
 
     @Transactional
@@ -165,10 +261,13 @@ public class ThanhToanService {
         if (result.amount() == null || result.amount().compareTo(payment.getTongTien()) != 0)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Số tiền callback không khớp hóa đơn.");
 
-        // Callback thành công hợp lệ vẫn được nhận nếu cổng gửi trễ sau khi hóa đơn vừa hết hạn/hủy;
-        // nhờ đó không mất giao dịch đã thực sự thu tiền. Cập nhật trạng thái thành công chỉ một lần.
+        // Callback thành công hợp lệ vẫn được nhận nếu cổng gửi trễ sau khi hóa đơn vừa
+        // hết hạn/hủy;
+        // nhờ đó không mất giao dịch đã thực sự thu tiền. Cập nhật trạng thái thành
+        // công chỉ một lần.
         if (result.success()) {
-            if (payment.getTrangThai() == TrangThaiThanhToan.THANH_CONG) return;
+            if (payment.getTrangThai() == TrangThaiThanhToan.THANH_CONG)
+                return;
             payment.setTrangThai(TrangThaiThanhToan.THANH_CONG);
             payment.setMaGiaoDichCongTT(result.providerTransactionId());
             payment.setMaPhanHoiCongTT(result.responseCode());
@@ -188,7 +287,8 @@ public class ThanhToanService {
     private void expireIfNeeded(ThanhToan payment) {
         if (payment.getTrangThai() == TrangThaiThanhToan.CHO_XU_LY
                 && payment.getNgayHetHanThanhToan() != null
-                && !payment.getNgayHetHanThanhToan().isAfter(LocalDateTime.now())) markFailed(payment, "EXPIRED");
+                && !payment.getNgayHetHanThanhToan().isAfter(LocalDateTime.now()))
+            markFailed(payment, "EXPIRED");
     }
 
     private void markFailed(ThanhToan payment, String reason) {
@@ -214,14 +314,17 @@ public class ThanhToanService {
         MuaDichVu purchase = payment.getMuaDichVu();
         return new ThanhToanResponse(payment.getId(), purchase.getId(), purchase.getNguoiDung().getId(),
                 purchase.getDichVu().getId(), purchase.getDichVu().getTenDichVu(), payment.getTongTien(),
-                purchase.getNgayMua(), payment.getNgayHetHanThanhToan(), normalize(payment.getPhuongThucThanhToan().getTenPhuongThuc()),
+                purchase.getNgayMua(), payment.getNgayHetHanThanhToan(),
+                normalize(payment.getPhuongThucThanhToan().getTenPhuongThuc()),
                 payment.getTrangThai().getMa(), purchase.getTrangThai().getMa(), url);
     }
 
     private static String normalize(String provider) {
         String value = provider == null ? "" : provider.trim().toUpperCase(Locale.ROOT);
-        if (value.equals("MOMO")) return "MOMO";
-        if (value.equals("VNPAY")) return "VNPAY";
+        if (value.equals("MOMO"))
+            return "MOMO";
+        if (value.equals("VNPAY"))
+            return "VNPAY";
         return value;
     }
 }

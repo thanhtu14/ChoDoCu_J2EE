@@ -1,6 +1,16 @@
 import client from "./client";
 import type { NguoiDungListItem, PagedResult, PhanQuyenNguoiDung, QuyenItem, VaiTroItem } from "../types";
 
+export const adminDashboardApi = {
+  posts: (range: { from: string; to: string }) => client.get<any>("/bai-dang/quan-tri/dashboard", { params: range }).then((r) => r.data),
+  postMonthly: (months = 12) => client.get<any[]>("/bai-dang/quan-tri/bieu-do-theo-thang", { params: { months } }).then((r) => r.data),
+  categories: () => client.get<any>("/bai-dang/quan-tri/bieu-do-danh-muc").then((r) => r.data),
+  users: (range: { from: string; to: string }) => client.get<any>("/nguoi-dung/quan-tri/dashboard", { params: range }).then((r) => r.data),
+  userMonthly: (months = 12) => client.get<any[]>("/nguoi-dung/quan-tri/bieu-do-dang-ky", { params: { months } }).then((r) => r.data),
+  payments: (range: { from: string; to: string }) => client.get<any>("/thanh-toan/quan-tri/dashboard", { params: range }).then((r) => r.data),
+  reports: (limit = 4) => client.get<any>("/bao-cao/quan-tri/dashboard", { params: { limit } }).then((r) => r.data),
+};
+
 export const quanTriNguoiDungApi = {
   danhSach: (params: { keyword?: string; trangThai?: string; role?: string; page: number; pageSize: number }) =>
     client.get<PagedResult<NguoiDungListItem>>("/nguoi-dung", { params }).then((r) => r.data),

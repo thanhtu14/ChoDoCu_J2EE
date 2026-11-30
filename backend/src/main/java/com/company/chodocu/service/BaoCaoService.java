@@ -12,9 +12,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import java.util.List;
 
 @Service
 public class BaoCaoService {
+    public record ReportDashboard(long totalCount,long pendingCount,List<BaoCaoResponse> recentReports) {}
     private final BaoCaoRepository reports;
     private final BaiDangRepository posts;
     private final NguoiDungRepository users;
@@ -24,6 +26,9 @@ public class BaoCaoService {
         this.posts = posts;
         this.users = users;
     }
+
+    @Transactional(readOnly=true)
+    public ReportDashboard dashboardQuanTri(int limit){int size=Math.min(Math.max(limit,1),20);var recent=reports.findAllByOrderByNgayTaoDesc(PageRequest.of(0,size)).getContent().stream().map(this::toDto).toList();return new ReportDashboard(reports.count(),reports.countByTrangThai("ChoXuLy"),recent);}
 
     @Transactional
     public BaoCaoResponse tao(int userId, TaoBaoCaoRequest request) {

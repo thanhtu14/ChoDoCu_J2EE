@@ -1,20 +1,19 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { baiDangApi } from "../../api/baiDang";
+import { baiDangApi, type AdminBaiDangItem } from "../../api/baiDang";
 import { useToast } from "../../contexts/ToastContext";
 import { useDocumentTitle } from "../../hooks/useDocumentTitle";
 import { getErrorMessage } from "../../utils/error";
 import { formatPrice, TRANG_THAI_BAI_DANG } from "../../utils/format";
 import AdminPageSkeleton from "../../components/admin/AdminPageSkeleton";
 import AdminRefreshButton from "../../components/admin/AdminRefreshButton";
-import type { BaiDang } from "../../types";
 
-/** BE chưa có API "danh sách chờ duyệt", nên staff mở tin theo mã (mã có trong thông báo/URL). */
+/** Màn hình kiểm duyệt một bài theo mã tin, dùng API quản trị để xem mọi trạng thái. */
 export default function AdminApprove() {
   useDocumentTitle("Duyệt bài");
   const toast = useToast();
   const [id, setId] = useState("");
-  const [post, setPost] = useState<BaiDang | null>(null);
+  const [post, setPost] = useState<AdminBaiDangItem | null>(null);
   const [busy, setBusy] = useState(false);
   const [busyAction, setBusyAction] = useState<"load" | "duyet" | "tuChoi" | null>(null);
 
@@ -26,7 +25,7 @@ export default function AdminApprove() {
     setBusy(true);
     setBusyAction("load");
     try {
-      setPost(await baiDangApi.chiTiet(n));
+      setPost(await baiDangApi.adminChiTiet(n));
     } catch (err) {
       setPost(null);
       toast(getErrorMessage(err), "error");
@@ -43,7 +42,7 @@ export default function AdminApprove() {
     try {
       await (kind === "duyet" ? baiDangApi.duyet(post.id) : baiDangApi.tuChoi(post.id));
       toast(kind === "duyet" ? "Đã duyệt tin." : "Đã từ chối tin.", "ok");
-      setPost(await baiDangApi.chiTiet(post.id));
+      setPost(await baiDangApi.adminChiTiet(post.id));
     } catch (err) {
       toast(getErrorMessage(err), "error");
     } finally {

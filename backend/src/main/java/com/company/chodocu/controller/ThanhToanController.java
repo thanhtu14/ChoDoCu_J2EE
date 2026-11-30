@@ -15,24 +15,40 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.time.LocalDate;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 @RestController
 @RequestMapping("/api/thanh-toan")
 public class ThanhToanController {
     private static final Logger log = LoggerFactory.getLogger(ThanhToanController.class);
     private final ThanhToanService service;
-    public ThanhToanController(ThanhToanService service) { this.service = service; }
+
+    public ThanhToanController(ThanhToanService service) {
+        this.service = service;
+    }
+
+    /**
+     * KPI doanh thu và giao dịch thành công trong khoảng ngày, chỉ dành cho
+     * Dashboard Admin.
+     */
+    @GetMapping("/quan-tri/dashboard")
+    @PreAuthorize("hasRole('Admin') or hasRole('Moderator')")
+    public Object dashboardQuanTri(@RequestParam(required = false) LocalDate from,
+            @RequestParam(required = false) LocalDate to) {
+        return service.dashboardQuanTri(from, to);
+    }
 
     @PostMapping("/mua-dich-vu")
     public ThanhToanResponse tao(@AuthenticationPrincipal String subject,
-                                 @Valid @RequestBody TaoThanhToanRequest request,
-                                 HttpServletRequest httpRequest) {
+            @Valid @RequestBody TaoThanhToanRequest request,
+            HttpServletRequest httpRequest) {
         return service.tao(userId(subject), request, httpRequest.getRemoteAddr());
     }
 
     @PostMapping("/{id}/tiep-tuc")
     public ThanhToanResponse tiepTuc(@AuthenticationPrincipal String subject, @PathVariable Integer id,
-                                     HttpServletRequest httpRequest) {
+            HttpServletRequest httpRequest) {
         return service.tiepTuc(userId(subject), id, httpRequest.getRemoteAddr());
     }
 
@@ -62,7 +78,7 @@ public class ThanhToanController {
         service.huy(userId(subject), id);
     }
 
-    @GetMapping({"/callback/vnpay-ipn"})
+    @GetMapping({ "/callback/vnpay-ipn" })
     public Map<String, String> vnpayCallback(@RequestParam Map<String, String> parameters) {
         String reference = parameters.get("vnp_TxnRef");
         try {
@@ -96,7 +112,10 @@ public class ThanhToanController {
     }
 
     private static Integer userId(String subject) {
-        try { return Integer.valueOf(subject); }
-        catch (Exception ex) { throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Token không hợp lệ."); }
+        try {
+            return Integer.valueOf(subject);
+        } catch (Exception ex) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Token không hợp lệ.");
+        }
     }
 }

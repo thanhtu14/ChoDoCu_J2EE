@@ -10,6 +10,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/dich-vu")
@@ -27,6 +28,18 @@ public class DichVuController {
     @PreAuthorize("hasAuthority('" + AppPermissions.DICH_VU_QUAN_LY + "')")
     public List<DichVuResponse> danhSachQuanTri() {
         return service.danhSachQuanTri();
+    }
+
+    @GetMapping("/quan-tri/thong-ke/luot-mua")
+    @PreAuthorize("hasAuthority('" + AppPermissions.DICH_VU_QUAN_LY + "')")
+    public long tongLuotMuaQuanTri() {
+        return service.tongLuotMuaQuanTri();
+    }
+
+    @GetMapping("/quan-tri/thong-ke/goi-ua-chuong")
+    @PreAuthorize("hasAuthority('" + AppPermissions.DICH_VU_QUAN_LY + "')")
+    public Map<String, Object> goiUaChuongQuanTri() {
+        return service.goiUaChuongQuanTri();
     }
 
     @PostMapping

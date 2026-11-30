@@ -19,9 +19,21 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.util.*;
+import java.time.LocalDateTime;
+import java.time.LocalDate;
 
 @Service
 public class BaiDangService {
+    public record AdminPostItem(Integer id, String maTin, String tieuDe, String tenDanhMuc, String tenNguoiDang,
+                                String soDienThoaiLienHe, BigDecimal giaTien, String diaChi, LocalDateTime ngayDang,
+                                String trangThai, String anhDaiDien, String noiDung, String moTa,
+                                Integer idDanhMuc, Integer idThanhPho) {}
+    public record AdminPostStats(long total, long pending, long approved, long rejected, long hidden) {}
+    public record BulkStatusResult(int updatedCount) {}
+    public record PostDashboard(long activePosts, long currentPeriod, long previousPeriod, double changePercent, List<BaiDangResponse> recentPosts) {}
+    public record MonthlyPostCount(String month, long posts) {}
+    public record CategoryCount(Integer idDanhMuc, String tenDanhMuc, long count) {}
+    public record CategoryChart(List<CategoryCount> categories, long totalPosts) {}
     /** Các kiểu sắp xếp hỗ trợ ở trang tìm kiếm. */
     private static final Map<String, Sort> SAP_XEP = Map.of(
             "uuTien", Sort.by(Sort.Direction.DESC, "uuTien").and(Sort.by(Sort.Direction.DESC, "ngayDang")),
@@ -39,6 +51,142 @@ public class BaiDangService {
         this.repository = repository;
         this.danhMucs = danhMucs;
         this.timKiemService = timKiemService;
+    }
+
+    /** Trả về trang bài đăng quản trị theo các bộ lọc hiện có trên màn hình. */
+    @Transactional(readOnly = true)
+    public PagedResponse<AdminPostItem> danhSachQuanTri(String trangThai, Integer idDanhMuc, Integer idThanhPho,
+                                                         String tuKhoa, String sapXep, int page, int pageSize) {
+        int safePage = Math.max(page, 1), safeSize = Math.min(Math.max(pageSize, 1), 100);
+        if (trangThai != null && !trangThai.isBlank()) parseTrangThai(trangThai);
+        Sort sort = "cuNhat".equalsIgnoreCase(sapXep)
+                ? Sort.by(Sort.Direction.ASC, "ngayDang")
+                : Sort.by(Sort.Direction.DESC, "ngayDang");
+        var result = repository.findAll(BaiDangSpecs.quanTri(trangThai, idDanhMuc, idThanhPho, tuKhoa),
+                PageRequest.of(safePage - 1, safeSize, sort));
+        return PagedResponse.of(result, this::toAdminDto, safePage, safeSize);
+    }
+
+    /** Thống kê tổng số bài theo trạng thái để đổ các thẻ và số lượng tab quản trị. */
+    @Transactional(readOnly = true)
+    public AdminPostStats thongKeQuanTri() {
+        long pending = repository.countByTrangThai(TrangThaiBaiDang.CHO_DUYET);
+        long approved = repository.countByTrangThai(TrangThaiBaiDang.DA_DUYET);
+        long rejected = repository.countByTrangThai(TrangThaiBaiDang.TU_CHOI);
+        long hidden = repository.countByTrangThai(TrangThaiBaiDang.DA_AN);
+        return new AdminPostStats(pending + approved + rejected + hidden, pending, approved, rejected, hidden);
+    }
+
+    /** Lấy chi tiết một bài ở mọi trạng thái cho hộp thoại quản trị. */
+    @Transactional(readOnly = true)
+    public AdminPostItem chiTietQuanTri(Integer id) {
+        BaiDang post = repository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy bài đăng."));
+        return toAdminDto(post);
+    }
+
+    /** Cập nhật trạng thái trực tiếp trong bảng bài đăng theo lựa chọn của quản trị viên. */
+    @Transactional
+    public AdminPostItem capNhatTrangThaiQuanTri(Integer id, String trangThaiMoi) {
+        BaiDang post = layBaiDang(id);
+        post.setTrangThai(parseTrangThai(trangThaiMoi));
+        return toAdminDto(post);
+    }
+
+    /** Duyệt hoặc từ chối đồng loạt các bài đang chờ duyệt được người quản trị chọn. */
+    @Transactional
+    public BulkStatusResult capNhatTrangThaiHangLoat(List<Integer> ids, String trangThaiMoi) {
+        TrangThaiBaiDang status = parseTrangThai(trangThaiMoi);
+        if (status != TrangThaiBaiDang.DA_DUYET && status != TrangThaiBaiDang.TU_CHOI)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Thao tác hàng loạt chỉ hỗ trợ duyệt hoặc từ chối.");
+        List<Integer> safeIds = ids == null ? List.of() : ids.stream().filter(Objects::nonNull).distinct().toList();
+        int updated = 0;
+        for (BaiDang post : repository.findAllById(safeIds)) {
+            if (post.getTrangThai() == TrangThaiBaiDang.CHO_DUYET) {
+                post.setTrangThai(status);
+                updated++;
+            }
+        }
+        return new BulkStatusResult(updated);
+    }
+
+    /** Áp dụng một trong các thao tác duyệt/từ chối/ẩn/hiện theo trạng thái hợp lệ hiện tại. */
+    @Transactional
+    public void thaoTacQuanTri(Integer id, String thaoTac) {
+        BaiDang post = layBaiDang(id);
+        switch (thaoTac) {
+            case "duyet" -> post.setTrangThai(TrangThaiBaiDang.DA_DUYET);
+            case "tu-choi" -> post.setTrangThai(TrangThaiBaiDang.TU_CHOI);
+            case "an" -> {
+                if (post.getTrangThai() != TrangThaiBaiDang.DA_DUYET)
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Chỉ có thể ẩn bài đăng đã duyệt.");
+                post.setTrangThai(TrangThaiBaiDang.DA_AN);
+            }
+            case "hien" -> {
+                if (post.getTrangThai() != TrangThaiBaiDang.DA_AN)
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Chỉ có thể hiện lại bài đăng đang ẩn.");
+                post.setTrangThai(TrangThaiBaiDang.DA_DUYET);
+            }
+            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Thao tác bài đăng không hợp lệ.");
+        }
+    }
+
+    private BaiDang layBaiDang(Integer id) {
+        return repository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy bài đăng."));
+    }
+
+    private TrangThaiBaiDang parseTrangThai(String value) {
+        if (value == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Trạng thái bài đăng không hợp lệ.");
+        return switch (value) {
+            case "ChoDuyet" -> TrangThaiBaiDang.CHO_DUYET;
+            case "DaDuyet" -> TrangThaiBaiDang.DA_DUYET;
+            case "TuChoi" -> TrangThaiBaiDang.TU_CHOI;
+            case "DaAn" -> TrangThaiBaiDang.DA_AN;
+            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Trạng thái bài đăng không hợp lệ.");
+        };
+    }
+
+    private AdminPostItem toAdminDto(BaiDang post) {
+        return new AdminPostItem(post.getId(), post.getMaTin(), post.getTieuDe(), post.getDanhMuc().getTenDanhMuc(),
+                post.getNguoiDang().getHoTen(), post.getSoDienThoaiLienHe(), post.getSanPham().getGiaTien(),
+                post.getDiaChi(), post.getNgayDang(), post.getTrangThai().getMa(), post.anhDaiDien(), post.getNoiDung(),
+                post.getMoTa(), post.getDanhMuc().getId(), post.getThanhPho().getId());
+    }
+
+    @Transactional(readOnly=true)
+    public PostDashboard dashboardQuanTri(LocalDate from, LocalDate to){
+        LocalDate today=LocalDate.now();
+        LocalDate startDate=from==null?today.with(java.time.DayOfWeek.MONDAY):from;
+        LocalDate endDate=to==null?startDate.plusDays(6):to;
+        LocalDate endExclusive=endDate.plusDays(1);
+        if(!endExclusive.isAfter(startDate)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Khoảng thời gian không hợp lệ.");
+        long periodDays=java.time.temporal.ChronoUnit.DAYS.between(startDate,endExclusive);
+        LocalDateTime start=startDate.atStartOfDay(), end=endExclusive.atStartOfDay();
+        LocalDateTime previous;
+        if (startDate.getMonthValue()==1 && startDate.getDayOfMonth()==1 && endDate.getMonthValue()==12 && endDate.getDayOfMonth()==31)
+            previous=start.minusYears(1);
+        else if (startDate.getDayOfMonth()==1 && endDate.plusDays(1).getDayOfMonth()==1)
+            previous=start.minusMonths(1);
+        else previous=start.minusDays(periodDays);
+        long current=repository.countActivePostsBetween(start,end), before=repository.countActivePostsBetween(previous,start);
+        var recent=repository.findAllByOrderByNgayDangDesc(PageRequest.of(0,4)).getContent().stream().map(this::toDto).toList();
+        return new PostDashboard(repository.countActivePosts(),current,before,before==0?(current==0?0:100):Math.round((current-before)*1000.0/before)/10.0,recent);
+    }
+    @Transactional(readOnly=true)
+    public List<MonthlyPostCount> bieuDoTheoThang(int months){
+        int span=Math.min(Math.max(months,1),36); LocalDateTime now=LocalDateTime.now();
+        LocalDateTime first=now.toLocalDate().withDayOfMonth(1).atStartOfDay().minusMonths(span-1L);
+        Map<String,Long> counts=new HashMap<>();
+        for(Object[] row:repository.countPostsByMonth(first,now.plusNanos(1))){String key=String.format("%04d-%02d",((Number)row[0]).intValue(),((Number)row[1]).intValue());counts.put(key,((Number)row[2]).longValue());}
+        List<MonthlyPostCount> result=new ArrayList<>(); for(int i=0;i<span;i++){var d=first.plusMonths(i);String key=String.format("%04d-%02d",d.getYear(),d.getMonthValue());result.add(new MonthlyPostCount(key,counts.getOrDefault(key,0L)));}return result;
+    }
+    @Transactional(readOnly=true)
+    public CategoryChart bieuDoDanhMuc(){
+        var categories=repository.countApprovedPostsByMainCategory().stream()
+                .map(row->new CategoryCount(((Number)row[0]).intValue(),(String)row[1],((Number)row[2]).longValue()))
+                .toList();
+        return new CategoryChart(categories,repository.countActivePosts());
     }
 
     /**

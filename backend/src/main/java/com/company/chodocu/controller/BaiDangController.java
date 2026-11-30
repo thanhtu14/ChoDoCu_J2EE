@@ -11,16 +11,97 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
+import com.company.chodocu.security.AppPermissions;
+import org.springframework.security.access.prepost.PreAuthorize;
+import java.time.LocalDate;
 
 @RestController
 @RequestMapping("/api/bai-dang")
 public class BaiDangController {
+    public record BulkPostStatusRequest(List<Integer> ids, String trangThaiMoi) {}
     private final BaiDangService service;
 
     public BaiDangController(BaiDangService service) {
         this.service = service;
     }
+
+    /** Dashboard bài đăng: KPI theo khoảng ngày được chọn và danh sách bài mới nhất. */
+    @GetMapping("/quan-tri/dashboard")
+    @PreAuthorize("hasRole('Admin') or hasRole('Moderator')")
+    public Object dashboardQuanTri(@RequestParam(required = false) LocalDate from,
+                                   @RequestParam(required = false) LocalDate to) {
+        return service.dashboardQuanTri(from, to);
+    }
+
+    /** Dữ liệu biểu đồ cột theo tháng: số bài phát sinh trong N tháng gần nhất. */
+    @GetMapping("/quan-tri/bieu-do-theo-thang")
+    @PreAuthorize("hasRole('Admin') or hasRole('Moderator')")
+    public Object bieuDoTheoThang(@RequestParam(defaultValue = "12") int months) { return service.bieuDoTheoThang(months); }
+
+    /** Dữ liệu biểu đồ tròn: phân bố toàn bộ bài đã duyệt theo danh mục chính, gộp bài thuộc danh mục con về danh mục cha. */
+    @GetMapping("/quan-tri/bieu-do-danh-muc")
+    @PreAuthorize("hasRole('Admin') or hasRole('Moderator')")
+    public Object bieuDoDanhMuc() { return service.bieuDoDanhMuc(); }
+
+    /** Danh sách bài đăng quản trị: lọc theo trạng thái, danh mục, tỉnh, từ khóa và phân trang/sắp xếp. */
+    @GetMapping("/quan-tri")
+    @PreAuthorize("hasAuthority('" + AppPermissions.BAI_DANG_DUYET + "')")
+    public Object danhSachQuanTri(@RequestParam(required=false) String trangThai,
+                                  @RequestParam(required=false) Integer idDanhMuc,
+                                  @RequestParam(required=false) Integer idThanhPho,
+                                  @RequestParam(required=false) String tuKhoa,
+                                  @RequestParam(defaultValue="moiNhat") String sapXep,
+                                  @RequestParam(defaultValue="1") int page,
+                                  @RequestParam(defaultValue="10") int pageSize) {
+        return service.danhSachQuanTri(trangThai,idDanhMuc,idThanhPho,tuKhoa,sapXep,page,pageSize);
+    }
+
+    /** Thống kê tổng số bài và số lượng theo từng trạng thái cho KPI và tab lọc. */
+    @GetMapping("/quan-tri/thong-ke")
+    @PreAuthorize("hasAuthority('" + AppPermissions.BAI_DANG_DUYET + "')")
+    public Object thongKeQuanTri() { return service.thongKeQuanTri(); }
+
+    /** Chi tiết đầy đủ bài đăng ở mọi trạng thái để quản trị viên kiểm tra nội dung. */
+    @GetMapping("/quan-tri/{id}")
+    @PreAuthorize("hasAuthority('" + AppPermissions.BAI_DANG_DUYET + "')")
+    public Object chiTietQuanTri(@PathVariable Integer id) { return service.chiTietQuanTri(id); }
+
+    /** Cập nhật trạng thái tùy chọn của bài đăng quản trị và ghi thay đổi vào DB. */
+    @PutMapping("/quan-tri/{id}/trang-thai")
+    @PreAuthorize("hasAuthority('" + AppPermissions.BAI_DANG_DUYET + "')")
+    public Object capNhatTrangThaiQuanTri(@PathVariable Integer id, @RequestBody Map<String,String> body) {
+        return service.capNhatTrangThaiQuanTri(id, body == null ? null : body.get("trangThai"));
+    }
+
+    /** Duyệt hoặc từ chối các bài chờ duyệt đã chọn trong thao tác hàng loạt. */
+    @PutMapping("/quan-tri/trang-thai-hang-loat")
+    @PreAuthorize("hasAuthority('" + AppPermissions.BAI_DANG_DUYET + "')")
+    public Object capNhatTrangThaiHangLoat(@RequestBody BulkPostStatusRequest request) {
+        return service.capNhatTrangThaiHangLoat(request == null ? List.of() : request.ids(),
+                request == null ? null : request.trangThaiMoi());
+    }
+
+    /** Duyệt một bài đăng đang chờ để bài được phép hiển thị công khai. */
+    @PutMapping("/{id}/duyet")
+    @PreAuthorize("hasAuthority('" + AppPermissions.BAI_DANG_DUYET + "')")
+    public void duyetQuanTri(@PathVariable Integer id) { service.thaoTacQuanTri(id,"duyet"); }
+
+    /** Từ chối một bài đăng khỏi quy trình duyệt. */
+    @PutMapping("/{id}/tu-choi")
+    @PreAuthorize("hasAuthority('" + AppPermissions.BAI_DANG_DUYET + "')")
+    public void tuChoiQuanTri(@PathVariable Integer id) { service.thaoTacQuanTri(id,"tu-choi"); }
+
+    /** Ẩn bài đã duyệt khỏi các danh sách công khai, giữ nguyên bản ghi trong DB. */
+    @PutMapping("/{id}/an")
+    @PreAuthorize("hasAuthority('" + AppPermissions.BAI_DANG_DUYET + "')")
+    public void anQuanTri(@PathVariable Integer id) { service.thaoTacQuanTri(id,"an"); }
+
+    /** Hiện lại bài đã ẩn và đưa bài về trạng thái đã duyệt. */
+    @PutMapping("/{id}/hien")
+    @PreAuthorize("hasAuthority('" + AppPermissions.BAI_DANG_DUYET + "')")
+    public void hienQuanTri(@PathVariable Integer id) { service.thaoTacQuanTri(id,"hien"); }
 
     /**
      * Tìm kiếm tin công khai.

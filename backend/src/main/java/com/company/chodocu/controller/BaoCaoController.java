@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
@@ -18,6 +19,11 @@ public class BaoCaoController {
     private final BaoCaoService service;
 
     public BaoCaoController(BaoCaoService service) { this.service = service; }
+
+    /** Tổng số báo cáo, số đang chờ và báo cáo mới nhất cho thẻ kiểm duyệt Dashboard Admin. */
+    @GetMapping("/quan-tri/dashboard")
+    @PreAuthorize("hasAuthority('" + AppPermissions.BAO_CAO_XU_LY + "')")
+    public Object dashboardQuanTri(@RequestParam(defaultValue="4") int limit){return service.dashboardQuanTri(limit);}
 
     @PostMapping
     public BaoCaoResponse tao(@AuthenticationPrincipal String subject, @Valid @RequestBody TaoBaoCaoRequest request) {

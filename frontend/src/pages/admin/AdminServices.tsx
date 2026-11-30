@@ -1,43 +1,73 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import Icon from "../../components/common/Icon";
-import { adminServicePlansSample, adminServiceRevenueSample, type AdminServicePlanSample } from "../../data/adminServicesSample";
+import { adminServiceRevenueSample } from "../../data/adminServicesSample";
+import { dichVuApi } from "../../api/dichVu";
+import type { DichVu } from "../../types";
 import { useDocumentTitle } from "../../hooks/useDocumentTitle";
-import AdminRefreshButton from "../../components/admin/AdminRefreshButton";
 
 const money = (amount: number) => `${amount.toLocaleString("vi-VN")} đ`;
-type PlanDraft = Pick<AdminServicePlanSample, "name" | "tier" | "description" | "durationDays" | "boosts" | "price" | "active" | "color">;
-const emptyDraft: PlanDraft = { name: "", tier: "Phổ biến", description: "", durationDays: 30, boosts: 10, price: 200000, active: true, color: "orange" };
+type PlanDraft = Pick<DichVu, "tenDichVu" | "gia" | "thoiGianDichVu" | "luotDay" | "luotDang">;
+const emptyDraft: PlanDraft = { tenDichVu: "", gia: 0, thoiGianDichVu: 30, luotDay: 0, luotDang: 0 };
 
 export default function AdminServices() {
   useDocumentTitle("Quản lý gói dịch vụ");
-  const [plans, setPlans] = useState(adminServicePlansSample);
+  const [plans, setPlans] = useState<DichVu[]>([]);
+  const [stats, setStats] = useState<{ totalPurchases: number; mostPopularService: string; purchasesByService: Record<number, number> }>({ totalPurchases: 0, mostPopularService: "Chưa có dữ liệu", purchasesByService: {} });
+  const [loadError, setLoadError] = useState("");
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
   const [selected, setSelected] = useState<number[]>([]);
   const [planDialog, setPlanDialog] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [draft, setDraft] = useState<PlanDraft>(emptyDraft);
+  const dialogBodyRef = useRef<HTMLDivElement>(null);
+  // Tải danh sách gói và số liệu thống kê trực tiếp từ các endpoint quản trị.
+  const loadPlans = async () => {
+    try {
+      const [items, totalPurchases, popularService] = await Promise.all([dichVuApi.danhSachQuanTri(), dichVuApi.tongLuotMuaQuanTri(), dichVuApi.goiUaChuongQuanTri()]);
+      setPlans(items);
+      setStats({ totalPurchases, ...popularService });
+      setLoadError("");
+    } catch {
+      setLoadError("Không thể tải dữ liệu gói dịch vụ. Vui lòng thử tải lại.");
+    }
+  };
+  useEffect(() => { void loadPlans(); }, []);
   useEffect(() => {
     if (!planDialog) return;
+    // Mỗi lần mở form, đưa vùng cuộn của modal về đầu để các trường đầu tiên luôn hiển thị.
+    if (dialogBodyRef.current) dialogBodyRef.current.scrollTop = 0;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => { document.body.style.overflow = previousOverflow; };
   }, [planDialog]);
   const filteredPlans = useMemo(() => plans.filter((plan) => {
-    const matches = `${plan.name} ${plan.tier} ${plan.description}`.toLocaleLowerCase("vi").includes(search.toLocaleLowerCase("vi"));
-    return matches && (filter === "all" || (filter === "active" ? plan.active : !plan.active));
+    // Tìm kiếm, lọc và phân trang được xử lý ngay trên danh sách DB ở FE theo yêu cầu.
+    const matches = plan.tenDichVu.toLocaleLowerCase("vi").includes(search.toLocaleLowerCase("vi"));
+    return matches && (filter === "all" || (filter === "active" ? plan.trangThai === "HoatDong" : plan.trangThai !== "HoatDong"));
   }), [plans, search, filter]);
-  const totalRevenue = plans.reduce((sum, plan) => sum + plan.revenue, 0);
-  const totalPurchases = plans.reduce((sum, plan) => sum + plan.purchases, 0);
+  // Lọc và phân trang dữ liệu đã tải ở FE; BE chỉ cung cấp toàn bộ danh sách.
+  const visiblePlans = filteredPlans.slice((page - 1) * pageSize, page * pageSize);
+  const totalRevenue = adminServiceRevenueSample.monthly.reduce((sum, item) => sum + item.revenue, 0);
+  const totalPurchases = adminServiceRevenueSample.monthly.reduce((sum, item) => sum + item.purchases, 0);
   const toggleSelected = (id: number) => setSelected((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
   const openCreate = () => { setEditingId(null); setDraft({ ...emptyDraft }); setPlanDialog(true); };
-  const openEdit = (plan: AdminServicePlanSample) => { const { name, tier, description, durationDays, boosts, price, active, color } = plan; setEditingId(plan.id); setDraft({ name, tier, description, durationDays, boosts, price, active, color }); setPlanDialog(true); };
-  const savePlan = (event: FormEvent) => {
+  const openEdit = (plan: DichVu) => { setEditingId(plan.id); setDraft({ tenDichVu: plan.tenDichVu, gia: plan.gia, thoiGianDichVu: plan.thoiGianDichVu, luotDay: plan.luotDay, luotDang: plan.luotDang }); setPlanDialog(true); };
+  // Lưu gói vào DB qua POST/PUT rồi tải lại danh sách để giao diện khớp dữ liệu thật.
+  const savePlan = async (event: FormEvent) => {
     event.preventDefault();
-    if (!draft.name.trim()) return;
-    if (editingId !== null) setPlans((current) => current.map((plan) => plan.id === editingId ? { ...plan, ...draft, name: draft.name.trim(), description: draft.description.trim() } : plan));
-    else setPlans((current) => [...current, { ...draft, id: Math.max(0, ...current.map((plan) => plan.id)) + 1, name: draft.name.trim(), description: draft.description.trim(), purchases: 0, revenue: 0 }]);
-    setPlanDialog(false);
+    try {
+      const request = { ...draft, tenDichVu: draft.tenDichVu.trim() };
+      if (editingId !== null) await dichVuApi.capNhat(editingId, request);
+      else await dichVuApi.tao(request);
+      await loadPlans();
+      setPlanDialog(false);
+    } catch {
+      setLoadError("Không thể lưu gói dịch vụ. Vui lòng kiểm tra thông tin và thử lại.");
+    }
   };
   const cancelPlan = () => {
     setDraft({ ...emptyDraft });
@@ -45,27 +75,28 @@ export default function AdminServices() {
     setPlanDialog(false);
   };
 
-  const PlanCard = ({ plan }: { plan: AdminServicePlanSample }) => <article className={`admin-plan-card plan-${plan.color}`} key={plan.id}>
-    <header><span>{plan.tier}</span><b>{plan.active ? "Đang hiển thị" : "Tạm ẩn"}</b></header>
-    <h3>{plan.name}</h3><p>{plan.description}</p>
-    <strong>{money(plan.price)}<small> / gói</small></strong>
-    <ul><li>{plan.durationDays} ngày sử dụng</li><li>{plan.boosts} lượt đẩy tin</li><li>Hỗ trợ khách hàng</li></ul>
+  const PlanCard = ({ plan }: { plan: DichVu }) => <article className="admin-plan-card plan-orange" key={plan.id}>
+    <header><span>Gói dịch vụ</span><b>{plan.trangThai === "HoatDong" ? "Đang hiển thị" : "Tạm ẩn"}</b></header>
+    <h3>{plan.tenDichVu}</h3><p>{plan.luotDang} lượt đăng · {plan.luotDay} lượt đẩy tin</p>
+    <strong>{money(plan.gia)}<small> / gói</small></strong>
+    <ul><li>{plan.thoiGianDichVu} ngày sử dụng</li><li>{plan.luotDay} lượt đẩy tin</li><li>{plan.luotDang} lượt đăng</li></ul>
     <button onClick={() => openEdit(plan)}>Chỉnh sửa gói</button>
   </article>;
 
   return <div className="admin-services-page">
-    <header className="admin-services-heading"><div><div className="admin-version"><span>QUẢN LÝ KINH DOANH DỊCH VỤ</span><i /> Doanh thu &amp; gói dịch vụ</div><h1>Quản lý gói dịch vụ</h1><p>Quản lý danh sách gói, giá bán, lượt sử dụng và theo dõi doanh thu dịch vụ trên hệ thống.</p><b className="admin-sample-badge">DỮ LIỆU MẪU · PREVIEW</b></div><div className="admin-services-actions"><AdminRefreshButton/><button className="admin-service-export" onClick={() => window.alert("Đã chuẩn bị báo cáo gói dịch vụ mẫu.")}>↓ Xuất báo cáo</button><button className="admin-service-add" onClick={openCreate}>＋ Tạo gói dịch vụ</button></div></header>
+    <header className="admin-services-heading"><div><div className="admin-version"><span>QUẢN LÝ KINH DOANH DỊCH VỤ</span><i /> Doanh thu &amp; gói dịch vụ</div><h1>Quản lý gói dịch vụ</h1><p>Quản lý danh sách gói, giá bán, lượt sử dụng và theo dõi doanh thu dịch vụ trên hệ thống.</p></div><div className="admin-services-actions"><button className="admin-content-refresh" onClick={() => void loadPlans()}>↻ Làm mới dữ liệu</button><button className="admin-service-export" onClick={() => window.alert("Chức năng xuất báo cáo sẽ được bổ sung sau.")}>↓ Xuất báo cáo</button><button className="admin-service-add" onClick={openCreate}>＋ Tạo gói dịch vụ</button></div></header>
 
     <section className="admin-service-section"><div className="admin-service-section-title"><div><span>01</span><div><h2>Quản lý gói dịch vụ</h2><p>Tổng quan danh mục và tình trạng các gói hiện hành</p></div></div><span className="admin-service-period">Cập nhật hôm nay · 11/11/2026</span></div>
       <div className="admin-service-kpis plan-kpis">
         <article className="service-kpi service-kpi-orange"><div><span>TỔNG SỐ GÓI DỊCH VỤ</span><i>▤</i></div><strong>{plans.length.toString().padStart(2, "0")}</strong><footer><b>↗ Danh mục dịch vụ</b><span>Tất cả gói hiện có</span></footer></article>
-        <article className="service-kpi service-kpi-green"><div><span>GÓI ĐANG HOẠT ĐỘNG</span><i>✓</i></div><strong>{plans.filter((plan) => plan.active).length.toString().padStart(2, "0")}</strong><footer><b>● Đang hiển thị</b><span>cho khách hàng</span></footer></article>
-        <article className="service-kpi service-kpi-blue"><div><span>LƯỢT MUA GÓI</span><i>♧</i></div><strong>{totalPurchases.toLocaleString("vi-VN")}</strong><footer><b>↗ +12,6%</b><span>so với kỳ trước</span></footer></article>
-        <article className="service-kpi service-kpi-violet"><div><span>GÓI ĐƯỢC ƯA CHUỘNG</span><i>♛</i></div><strong className="service-kpi-name">Gói Tiêu Chuẩn</strong><footer><b>{plans.find((plan) => plan.name.includes("Tiêu Chuẩn"))?.purchases.toLocaleString("vi-VN")} lượt mua</b><span>phổ biến nhất</span></footer></article>
+        <article className="service-kpi service-kpi-green"><div><span>GÓI ĐANG HOẠT ĐỘNG</span><i>✓</i></div><strong>{plans.filter((plan) => plan.trangThai === "HoatDong").length.toString().padStart(2, "0")}</strong><footer><b>● Đang hiển thị</b><span>cho khách hàng</span></footer></article>
+        <article className="service-kpi service-kpi-blue"><div><span>LƯỢT MUA GÓI</span><i>♧</i></div><strong>{stats.totalPurchases.toLocaleString("vi-VN")}</strong><footer><b>Thanh toán thành công</b><span>tổng lượt mua</span></footer></article>
+        <article className="service-kpi service-kpi-violet"><div><span>GÓI ĐƯỢC ƯA CHUỘNG</span><i>♛</i></div><strong className="service-kpi-name">{stats.mostPopularService}</strong><footer><b>{stats.purchasesByService[plans.find((plan) => plan.tenDichVu === stats.mostPopularService)?.id ?? -1] ?? 0} lượt mua</b><span>phổ biến nhất</span></footer></article>
       </div>
-      <div className="admin-service-toolbar"><label><Icon name="search" size={17} /><input placeholder="Tìm tên gói dịch vụ, mô tả..." value={search} onChange={(event) => setSearch(event.target.value)} /></label><select value={filter} onChange={(event) => setFilter(event.target.value)}><option value="all">Tất cả trạng thái</option><option value="active">Đang hoạt động</option><option value="inactive">Đang tạm ẩn</option></select><span>{filteredPlans.length} gói dịch vụ</span></div>
-      <div className="admin-service-table-wrap"><table className="admin-service-table"><thead><tr><th><input type="checkbox" aria-label="Chọn tất cả gói" checked={filteredPlans.length > 0 && filteredPlans.every((plan) => selected.includes(plan.id))} onChange={() => setSelected((current) => filteredPlans.every((plan) => current.includes(plan.id)) ? current.filter((id) => !filteredPlans.some((plan) => plan.id === id)) : [...new Set([...current, ...filteredPlans.map((plan) => plan.id)])])} /></th><th>TÊN GÓI DỊCH VỤ</th><th>QUYỀN LỢI / MÔ TẢ</th><th>CHU KỲ</th><th>LƯỢT MUA</th><th>GIÁ BÁN</th><th>TRẠNG THÁI</th><th>THAO TÁC</th></tr></thead><tbody>{filteredPlans.map((plan) => <tr key={plan.id}><td><input type="checkbox" aria-label={`Chọn ${plan.name}`} checked={selected.includes(plan.id)} onChange={() => toggleSelected(plan.id)} /></td><td><div className="service-plan-name"><i className={`plan-icon plan-icon-${plan.color}`}><Icon name="tag" size={16} /></i><span><strong>{plan.name}</strong><small>{plan.tier} · Dịch vụ dành cho người bán</small></span></div></td><td><span className="service-benefit">＋{plan.boosts} lượt đẩy tin</span><small className="service-desc">{plan.description}</small></td><td><strong>{plan.durationDays} ngày</strong><small>mỗi chu kỳ</small></td><td><strong>{plan.purchases.toLocaleString("vi-VN")}</strong><small>lượt mua</small></td><td><strong className="service-price">{money(plan.price)}</strong><small>đã gồm thuế</small></td><td><span className={`service-state ${plan.active ? "is-active" : "is-paused"}`}><i />{plan.active ? "Đang hoạt động" : "Đang tạm ẩn"}</span></td><td><button className="service-edit-button" onClick={() => openEdit(plan)}><Icon name="edit" size={15} /> Chỉnh sửa</button></td></tr>)}</tbody></table></div>
-      <div className="admin-service-table-footer"><span>Hiển thị <b>{filteredPlans.length}</b> trên <b>{plans.length}</b> gói dịch vụ{selected.length > 0 && ` · Đã chọn ${selected.length}`}</span><button onClick={() => window.alert("Điều chỉnh số dòng hiển thị (bản xem trước).")}>Số dòng mỗi trang　10⌄</button></div>
+      {loadError && <p role="alert">{loadError}</p>}
+      <div className="admin-service-toolbar"><label><Icon name="search" size={17} /><input placeholder="Tìm tên gói dịch vụ..." value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} /></label><select value={filter} onChange={(event) => { setFilter(event.target.value); setPage(1); }}><option value="all">Tất cả trạng thái</option><option value="active">Đang hoạt động</option><option value="inactive">Đang tạm ẩn</option></select><span>{filteredPlans.length} gói dịch vụ</span></div>
+      <div className="admin-service-table-wrap"><table className="admin-service-table"><thead><tr><th><input type="checkbox" aria-label="Chọn tất cả gói" checked={visiblePlans.length > 0 && visiblePlans.every((plan) => selected.includes(plan.id))} onChange={() => setSelected((current) => visiblePlans.every((plan) => current.includes(plan.id)) ? current.filter((id) => !visiblePlans.some((plan) => plan.id === id)) : [...new Set([...current, ...visiblePlans.map((plan) => plan.id)])])} /></th><th>TÊN GÓI DỊCH VỤ</th><th>QUYỀN LỢI</th><th>CHU KỲ</th><th>LƯỢT MUA</th><th>GIÁ BÁN</th><th>TRẠNG THÁI</th><th>THAO TÁC</th></tr></thead><tbody>{visiblePlans.map((plan) => <tr key={plan.id}><td><input type="checkbox" aria-label={`Chọn ${plan.tenDichVu}`} checked={selected.includes(plan.id)} onChange={() => toggleSelected(plan.id)} /></td><td><div className="service-plan-name"><i className="plan-icon plan-icon-orange"><Icon name="tag" size={16} /></i><span><strong>{plan.tenDichVu}</strong><small>Mã gói #{plan.id}</small></span></div></td><td><span className="service-benefit">＋{plan.luotDay} lượt đẩy tin</span><small className="service-desc">{plan.luotDang} lượt đăng</small></td><td><strong>{plan.thoiGianDichVu} ngày</strong><small>mỗi chu kỳ</small></td><td><strong>{(stats.purchasesByService[plan.id] ?? 0).toLocaleString("vi-VN")}</strong><small>lượt mua thành công</small></td><td><strong className="service-price">{money(plan.gia)}</strong><small>đã gồm thuế</small></td><td><span className={`service-state ${plan.trangThai === "HoatDong" ? "is-active" : "is-paused"}`}><i />{plan.trangThai === "HoatDong" ? "Đang hoạt động" : "Đang tạm ẩn"}</span></td><td><button className="service-edit-button" onClick={() => openEdit(plan)}><Icon name="edit" size={15} /> Chỉnh sửa</button><button className={`service-edit-button ${plan.trangThai === "HoatDong" ? "is-deactivate" : "is-activate"}`} onClick={async () => { try { await dichVuApi.doiTrangThai(plan.id); await loadPlans(); } catch { setLoadError("Không thể cập nhật trạng thái gói dịch vụ."); } }}>{plan.trangThai === "HoatDong" ? "Tạm ẩn" : "Kích hoạt"}</button></td></tr>)}</tbody></table></div>
+      <div className="admin-service-table-footer"><span>Hiển thị <b>{visiblePlans.length}</b> trên <b>{filteredPlans.length}</b> gói dịch vụ{selected.length > 0 && ` · Đã chọn ${selected.length}`}</span><div><button disabled={page === 1} onClick={() => setPage(page - 1)}>‹</button><span> Trang {page} / {Math.max(1, Math.ceil(filteredPlans.length / pageSize))} </span><button disabled={page * pageSize >= filteredPlans.length} onClick={() => setPage(page + 1)}>›</button></div></div>
     </section>
 
     <section className="admin-service-section revenue-section"><div className="admin-service-section-title"><div><span>02</span><div><h2>Doanh thu gói</h2><p>Thống kê doanh thu và hiệu quả kinh doanh dịch vụ</p></div></div><div className="admin-service-revenue-filters"><button>11/2026　▦</button><button>Tất cả các gói dịch vụ　⌄</button></div></div>
@@ -79,13 +110,10 @@ export default function AdminServices() {
     </section>
 
     <section className="admin-service-section admin-plan-preview"><div className="admin-service-section-title"><div><span>03</span><div><h2>Xem trước gói dịch vụ</h2><p>Các gói đang được hiển thị cho khách hàng trên website</p></div></div><a href="/dich-vu" target="_blank" rel="noreferrer">Mở trang dịch vụ ↗</a></div><div className="admin-plan-grid">{plans.slice(0, 4).map((plan) => <PlanCard key={plan.id} plan={plan} />)}</div></section>
-    <p className="admin-service-caption">Dữ liệu mẫu phục vụ thiết kế giao diện · Thay nguồn tại <code>src/data/adminServicesSample.ts</code> khi kết nối API.</p>
-    {planDialog && <div className="admin-plan-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) cancelPlan(); }}><form className="admin-plan-dialog" onSubmit={savePlan}><header className="admin-plan-dialog-header"><div><div className="admin-version"><span>GÓI DỊCH VỤ</span><i /> {editingId === null ? "Tạo mới" : "Chỉnh sửa"}</div><h2>{editingId === null ? "Thêm mới gói dịch vụ" : "Chỉnh sửa gói dịch vụ"}</h2><p>Thiết lập thông tin, quyền lợi và giá bán cho gói dịch vụ.</p></div><button type="button" aria-label="Đóng" onClick={cancelPlan}>×</button></header><div className="admin-plan-dialog-body"><div className="admin-plan-form-column">
-      <section className="plan-form-section"><header><span>1</span><div><h3>Thông tin cơ bản &amp; Định danh</h3><p>Thông tin nhận diện giúp khách hàng hiểu rõ gói dịch vụ</p></div><b>BẮT BUỘC</b></header><label className="plan-form-field">Tên gói dịch vụ <em>*</em><input required maxLength={80} placeholder="Ví dụ: Gói Siêu Đẩy Doanh Nghiệp" value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label><label className="plan-form-field">Phân nhóm hiển thị<label className="plan-select-wrap"><select value={draft.tier} onChange={(event) => setDraft({ ...draft, tier: event.target.value })}><option>Phổ biến</option><option>Cơ bản</option><option>Tiết kiệm</option><option>VIP Pro</option><option>Doanh nghiệp</option><option>Linh hoạt</option></select></label></label><label className="plan-form-field">Mô tả ngắn gọn gói dịch vụ <small>Tối đa 160 ký tự</small><textarea required maxLength={160} rows={3} placeholder="Mô tả ưu điểm và lợi ích của gói dịch vụ..." value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} /></label><fieldset className="plan-form-field"><legend>Huy hiệu ưu tiên (icon)</legend><div className="plan-icon-choices">{["✦", "♛", "⚡", "◉", "★"].map((icon, index) => <button type="button" className={draft.color === (["orange", "gold", "blue", "green", "gray"] as const)[index] ? "is-selected" : ""} key={icon} onClick={() => setDraft({ ...draft, color: (["orange", "gold", "blue", "green", "gray"] as const)[index] })}>{icon}</button>)}</div></fieldset></section>
-      <section className="plan-form-section"><header><span>2</span><div><h3>Cơ chế cộng dồn quyền lợi</h3><p>Hãy lựa chọn các tiện ích hiển thị cho khách hàng</p></div><b className="plan-form-success">ĐÃ CÓ HIỆU LỰC</b></header><div className="plan-benefit-grid"><label><input type="checkbox" defaultChecked /> Lượt đăng bài cộng thêm<input type="number" min="0" value={draft.boosts} onChange={(event) => setDraft({ ...draft, boosts: Number(event.target.value) })} /><small>Số lượt đẩy tin tự động trong thời hạn gói.</small></label><label><input type="checkbox" defaultChecked /> Lượt đẩy tin tự động<input type="number" min="0" value={draft.boosts} onChange={(event) => setDraft({ ...draft, boosts: Number(event.target.value) })} /><small>Quyền lợi áp dụng cho từng chu kỳ.</small></label></div></section>
-      <section className="plan-form-section"><header><span>3</span><div><h3>Thiết lập thời hạn &amp; Giá bán</h3><p>Cấu hình chu kỳ thanh toán, giá niêm yết và ưu đãi.</p></div><label className="plan-free-toggle"><input type="checkbox" checked={draft.price === 0} onChange={(event) => setDraft({ ...draft, price: event.target.checked ? 0 : 200000 })} /> Gói miễn phí</label></header><div className="plan-duration-options">{[7, 14, 30, 60, 90, 365].map((days) => <button type="button" className={draft.durationDays === days ? "is-selected" : ""} key={days} onClick={() => setDraft({ ...draft, durationDays: days })}>{days === 365 ? "1 năm" : `${days} ngày`}</button>)}</div><div className="plan-price-grid"><label className="plan-form-field">Giá niêm yết (VND)<input type="number" min="0" step="1000" value={draft.price} onChange={(event) => setDraft({ ...draft, price: Number(event.target.value) })} /></label><label className="plan-form-field">Giá khuyến mãi / thực thu<input type="number" min="0" step="1000" value={draft.price} onChange={(event) => setDraft({ ...draft, price: Number(event.target.value) })} /></label></div></section>
-      <section className="plan-form-section"><header><span>4</span><div><h3>Trạng thái &amp; Đối tượng người bán</h3><p>Phân quyền người mua và trạng thái hiển thị gói.</p></div></header><div className="plan-audience-row"><label>Đối tượng được phép mua<select><option>Tất cả người bán trên sàn</option><option>Gian hàng doanh nghiệp</option></select></label><label>Giới hạn số lần mua / tài khoản<select><option>Không giới hạn</option><option>1 lần mỗi tài khoản</option><option>3 lần mỗi tài khoản</option></select></label></div><label className="plan-publish-toggle">Phát hành công khai đến sàn ngay sau khi bấm Tạo gói<input type="checkbox" checked={draft.active} onChange={(event) => setDraft({ ...draft, active: event.target.checked })} /><i /></label></section>
-      <div className="plan-form-submit-actions"><button type="button" onClick={cancelPlan}>Hủy gói</button><button type="submit">＋ {editingId === null ? "Tạo gói dịch vụ" : "Lưu thay đổi"}</button></div>
-      </div><aside className="admin-plan-preview-column"><div className="admin-plan-live-preview"><header><strong>◉ Phong cách hiển thị trên App &amp; Web</strong><span>Web Card</span></header><article className={`admin-plan-card plan-${draft.color}`}><header><span>{draft.tier || "Phổ biến"}</span><b>{draft.active ? "ĐANG HIỂN THỊ" : "TẠM ẨN"}</b></header><h3>{draft.name || "Tên gói dịch vụ"}</h3><p>{draft.description || "Mô tả những lợi ích nổi bật của gói dịch vụ."}</p><strong>{money(draft.price)}<small> / {draft.durationDays} ngày</small></strong><ul><li>{draft.boosts} lượt đẩy tin</li><li>Hiển thị ưu tiên</li><li>Hỗ trợ khách hàng</li></ul><button type="button">Chọn gói dịch vụ này　›</button><small>Giá đã bao gồm thuế theo quy định</small></article><div className="admin-plan-preview-checks"><h3>Kiểm tra tính hợp lệ của gói</h3><p>✓　Tên gói dịch vụ đã được nhập</p><p>✓　Mức giá phù hợp với hệ thống</p><p>✓　Quyền lợi và thời hạn đã cấu hình</p></div></div></aside></div><footer className="admin-plan-dialog-footer"><span>ⓘ Thông tin gói dịch vụ sẽ được đồng bộ ngay khi lưu.</span><div><button type="button" onClick={cancelPlan}>Đóng</button></div></footer></form></div>}
+    <p className="admin-service-caption">Danh sách gói và thống kê lượt mua được tải từ cơ sở dữ liệu.</p>
+    {planDialog && createPortal(<div className="admin-plan-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) cancelPlan(); }}><form className="admin-plan-dialog" onSubmit={savePlan}><header className="admin-plan-dialog-header"><div><div className="admin-version"><span>GÓI DỊCH VỤ</span><i /> {editingId === null ? "Tạo mới" : "Chỉnh sửa"}</div><h2>{editingId === null ? "Thêm mới gói dịch vụ" : "Chỉnh sửa gói dịch vụ"}</h2><p>Thiết lập thông tin, quyền lợi và giá bán cho gói dịch vụ.</p></div><button type="button" aria-label="Đóng" onClick={cancelPlan}>×</button></header><div ref={dialogBodyRef} className="admin-plan-dialog-body"><div className="admin-plan-form-column">
+      <section className="plan-form-section"><header><span>1</span><div><h3>Thông tin gói dịch vụ</h3><p>Các trường được lưu trực tiếp trong dữ liệu gói dịch vụ</p></div><b>BẮT BUỘC</b></header><label className="plan-form-field">Tên gói dịch vụ <em>*</em><input required maxLength={255} value={draft.tenDichVu} onChange={(event) => setDraft({ ...draft, tenDichVu: event.target.value })} /></label><label className="plan-form-field">Giá bán (VND)<input type="number" required min="0" step="1000" value={draft.gia} onChange={(event) => setDraft({ ...draft, gia: Number(event.target.value) })} /></label><label className="plan-form-field">Thời hạn (ngày)<input type="number" required min="0" value={draft.thoiGianDichVu} onChange={(event) => setDraft({ ...draft, thoiGianDichVu: Number(event.target.value) })} /></label><label className="plan-form-field">Lượt đẩy tin<input type="number" required min="0" value={draft.luotDay} onChange={(event) => setDraft({ ...draft, luotDay: Number(event.target.value) })} /></label><label className="plan-form-field">Lượt đăng<input type="number" required min="0" value={draft.luotDang} onChange={(event) => setDraft({ ...draft, luotDang: Number(event.target.value) })} /></label></section>
+      <div className="plan-form-submit-actions"><button type="submit">＋ {editingId === null ? "Tạo gói dịch vụ" : "Lưu thay đổi"}</button></div>
+      </div><aside className="admin-plan-preview-column"><div className="admin-plan-live-preview"><header><strong>◉ Xem trước gói dịch vụ</strong><span>Web Card</span></header><article className="admin-plan-card plan-orange"><header><span>Gói dịch vụ</span><b>ĐANG HIỂN THỊ</b></header><h3>{draft.tenDichVu || "Tên gói dịch vụ"}</h3><p>{draft.luotDang} lượt đăng · {draft.luotDay} lượt đẩy tin</p><strong>{money(draft.gia)}<small> / {draft.thoiGianDichVu} ngày</small></strong><ul><li>{draft.luotDay} lượt đẩy tin</li><li>{draft.luotDang} lượt đăng</li></ul></article></div></aside></div><footer className="admin-plan-dialog-footer"><span>ⓘ Thông tin gói dịch vụ sẽ được đồng bộ ngay khi lưu.</span><div><button type="button" onClick={cancelPlan}>Đóng</button></div></footer></form></div>, document.body)}
   </div>;
 }

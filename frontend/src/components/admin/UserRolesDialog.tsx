@@ -15,7 +15,7 @@ interface Props {
   onSaved: () => void;
 }
 
-/** Gán vai trò và quyền riêng cho một người dùng. */
+/** Gán vai trò nhiệm vụ cho tài khoản trong trang Phân quyền. */
 export default function UserRolesDialog({ idNguoiDung, onClose, onSaved }: Props) {
   const toast = useToast();
   const { data, loading, error, reload } = useFetch(async () => {
@@ -29,14 +29,12 @@ export default function UserRolesDialog({ idNguoiDung, onClose, onSaved }: Props
   }, [idNguoiDung]);
 
   const [roles, setRoles] = useState<string[]>([]);
-  const [rieng, setRieng] = useState<string[]>([]);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (data) {
-      setRoles(data.nd.vaiTro);
-      setRieng(data.nd.quyenRieng);
+      setRoles(data.nd.vaiTro.filter((role) => role !== "User" && role !== "Admin"));
       setErr("");
     }
   }, [data]);
@@ -51,10 +49,9 @@ export default function UserRolesDialog({ idNguoiDung, onClose, onSaved }: Props
   if (idNguoiDung == null) return null;
 
   const laAdmin = data?.nd.vaiTro.includes("Admin");
+  const selectedRoles = roles;
   const quyenTuVaiTro = data
-    ? Array.from(
-        new Set(data.vaiTro.filter((v) => roles.includes(v.ten)).flatMap((v) => v.quyen)),
-      )
+    ? Array.from(new Set(data.vaiTro.filter((v) => selectedRoles.includes(v.maVaiTro)).flatMap((v) => v.quyen)))
     : [];
 
   const save = async () => {
@@ -63,9 +60,8 @@ export default function UserRolesDialog({ idNguoiDung, onClose, onSaved }: Props
     try {
       await phanQuyenApi.capNhatNguoiDung(idNguoiDung, {
         vaiTro: roles,
-        quyenRieng: rieng,
       });
-      toast("Đã cập nhật phân quyền. Người dùng cần đăng nhập lại để áp dụng.", "ok");
+      toast("Đã cập nhật vai trò. Người dùng cần đăng nhập lại để áp dụng.", "ok");
       onSaved();
       onClose();
     } catch (e) {
@@ -132,10 +128,10 @@ export default function UserRolesDialog({ idNguoiDung, onClose, onSaved }: Props
                 Vai trò
               </h3>
               <div className="flex flex-wrap gap-space-sm">
-                {data.vaiTro
-                  .filter((v) => v.ten !== "Admin")
+              {data.vaiTro
+                  .filter((v) => v.maVaiTro !== "Admin" && v.maVaiTro !== "User")
                   .map((v) => {
-                    const on = roles.includes(v.ten);
+                    const on = roles.includes(v.maVaiTro);
                     return (
                       <label
                         key={v.id}
@@ -148,7 +144,7 @@ export default function UserRolesDialog({ idNguoiDung, onClose, onSaved }: Props
                           checked={on}
                           onChange={() =>
                             setRoles(
-                              on ? roles.filter((x) => x !== v.ten) : [...roles, v.ten],
+                              on ? roles.filter((x) => x !== v.maVaiTro) : [...roles, v.maVaiTro],
                             )
                           }
                         />
@@ -158,23 +154,22 @@ export default function UserRolesDialog({ idNguoiDung, onClose, onSaved }: Props
                   })}
               </div>
               <p className="m-0 font-caption text-caption text-on-surface-variant">
-                Nếu bỏ hết vai trò, tài khoản sẽ về lại vai trò User.
+                Nếu bỏ hết vai trò nhân viên, tài khoản sẽ giữ role User mặc định. Role User không thể được chọn để cấp quyền quản trị.
               </p>
             </section>
 
             <section className="flex flex-col gap-space-sm">
               <h3 className="m-0 font-headline-3 text-headline-3 text-on-surface">
-                Quyền riêng
+                Quyền hiệu lực
               </h3>
               <p className="m-0 font-caption text-caption text-on-surface-variant">
-                Cấp thêm quyền cho riêng người này, ngoài quyền có sẵn từ vai trò.
+                Các quyền được kế thừa từ vai trò đã chọn. Thay đổi vai trò để cập nhật quyền.
               </p>
               <PermissionPicker
                 quyen={data.quyen}
-                selected={rieng}
-                inherited={quyenTuVaiTro}
-                onChange={setRieng}
-                disabled={laAdmin}
+                selected={quyenTuVaiTro}
+                onChange={() => undefined}
+                disabled
               />
             </section>
 

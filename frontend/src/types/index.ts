@@ -7,6 +7,8 @@ export interface AuthResponse {
   idNguoiDung: number;
   hoTen: string;
   role: string;
+  roles?: string[];
+  permissions?: string[];
 }
 export interface DangNhapRequest {
   email: string;
@@ -67,10 +69,13 @@ export interface NguoiDungListItem {
 export interface QuyenItem {
   ma: string;
   nhom: string;
+  ten?: string;
+  moTa?: string;
 }
 
 export interface VaiTroItem {
   id: number;
+  maVaiTro: string;
   ten: string;
   quyen: string[];
   soNguoiDung: number;
@@ -82,7 +87,6 @@ export interface PhanQuyenNguoiDung {
   hoTen: string;
   email: string;
   vaiTro: string[];
-  quyenRieng: string[];
 }
 
 // ---- Bài đăng ----

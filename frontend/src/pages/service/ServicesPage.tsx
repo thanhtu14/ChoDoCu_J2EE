@@ -10,6 +10,8 @@ import { useFetch } from "../../hooks/useFetch";
 import type { MuaDichVuResponse } from "../../types";
 import { getErrorMessage } from "../../utils/error";
 import { formatPrice } from "../../utils/format";
+import { bannerApi } from "../../api/banner";
+import { imgSrc, onImgError } from "../../utils/image";
 
 const PLAN_DETAILS = [
   { tag: "Khởi đầu", subtitle: "Dành cho tin bán lẻ", button: "Chọn gói này" },
@@ -24,6 +26,7 @@ export default function ServicesPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const { data, loading, error, reload } = useFetch(() => dichVuApi.danhSach(), []);
+  const { data: bannerTheme } = useFetch(() => bannerApi.chuDeHienTai(), []);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [pending, setPending] = useState<MuaDichVuResponse[]>([]);
   const [history, setHistory] = useState<MuaDichVuResponse[]>([]);
@@ -94,61 +97,9 @@ export default function ServicesPage() {
 
   return (
     <div className="service-page">
-      <section className="service-hero">
-        <div className="service-hero-content">
-          <span className="service-pill">
-            <MaterialIcon
-              name="verified"
-              size={14}
-              filled
-            />{" "}
-            Gói công nghệ đẩy tin tự động tối ưu nhất
-          </span>
-          <h1>
-            Nâng Tầm Bán Hàng - Tiếp Cận
-            <br className="service-break" /> Triệu Khách Hàng
-          </h1>
-          <p>
-            Công cụ đắc lực giúp tăng tỷ lệ đăng bài lên Top 1 tìm kiếm. Chốt đơn và
-            <br className="service-break" /> thanh lý đồ nhanh hơn gấp 5 lần so với tài
-            khoản thông thường.
-          </p>
-          <div className="service-proof">
-            <span>
-              <MaterialIcon
-                name="bolt"
-                size={15}
-                filled
-              />{" "}
-              +150.000 lượt xem mỗi ngày
-            </span>
-            <span>
-              <MaterialIcon
-                name="verified_user"
-                size={15}
-              />{" "}
-              Ưu tiên trên bảng tin đầu phố
-            </span>
-            <span>
-              <MaterialIcon
-                name="support_agent"
-                size={15}
-              />{" "}
-              Hoàn tiền nếu không hiệu quả
-            </span>
-          </div>
-        </div>
-        <MaterialIcon
-          name="rocket_launch"
-          size={190}
-          className="service-rocket"
-        />
-        <MaterialIcon
-          name="auto_awesome"
-          size={42}
-          className="service-spark"
-        />
-      </section>
+      {bannerTheme?.dichVu?.hinhAnh && <section className="user-event-banner service-event-banner" aria-label="Banner trang dịch vụ">
+        <img src={imgSrc(bannerTheme.dichVu.hinhAnh)} alt="Banner sự kiện trang dịch vụ" onError={onImgError}/>
+      </section>}
 
       <section
         className="service-plans-section"

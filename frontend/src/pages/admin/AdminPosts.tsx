@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Icon from "../../components/common/Icon";
 import AdminRefreshButton from "../../components/admin/AdminRefreshButton";
 import AdminPageSkeleton from "../../components/admin/AdminPageSkeleton";
@@ -25,8 +25,6 @@ const filters: { value: StatusFilter; label: string }[] = [
   { value: "DaAn", label: "Đã ẩn" },
 ];
 const money = (value: number) => value ? new Intl.NumberFormat("vi-VN").format(value) + " đ" : "Thỏa thuận";
-const flattenCategories = (items: DanhMuc[]): DanhMuc[] =>
-  items.flatMap((item) => [item, ...flattenCategories(item.danhMucCons ?? [])]);
 const dateLabel = (value: string) =>
   new Date(value).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" });
 
@@ -37,6 +35,8 @@ export default function AdminPosts() {
   const [searchInput, setSearchInput] = useState("");
   const [keyword, setKeyword] = useState("");
   const [categoryId, setCategoryId] = useState("");
+  const [categoryOpen, setCategoryOpen] = useState(false);
+  const categoryMenuRef = useRef<HTMLDivElement>(null);
   const [cityId, setCityId] = useState("");
   const [sort, setSort] = useState("moiNhat");
   const [page, setPage] = useState(1);
@@ -47,11 +47,31 @@ export default function AdminPosts() {
   const [detailId, setDetailId] = useState<number | null>(null);
   const [detail, setDetail] = useState<AdminBaiDangItem | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [filterLoading, setFilterLoading] = useState(false);
+  const firstFilterRender = useRef(true);
 
   useEffect(() => {
     const timer = window.setTimeout(() => { setKeyword(searchInput.trim()); setPage(1); }, 300);
     return () => window.clearTimeout(timer);
   }, [searchInput]);
+
+  useEffect(() => {
+    const closeCategoryMenu = (event: MouseEvent) => {
+      if (categoryMenuRef.current && !categoryMenuRef.current.contains(event.target as Node)) setCategoryOpen(false);
+    };
+    document.addEventListener("mousedown", closeCategoryMenu);
+    return () => document.removeEventListener("mousedown", closeCategoryMenu);
+  }, []);
+
+  useEffect(() => {
+    if (firstFilterRender.current) {
+      firstFilterRender.current = false;
+      return;
+    }
+    setFilterLoading(true);
+    const timer = window.setTimeout(() => setFilterLoading(false), 360);
+    return () => window.clearTimeout(timer);
+  }, [filter, categoryId, cityId, keyword, sort, page, pageSize]);
 
   const params = {
     trangThai: filter === "TatCa" ? undefined : filter,
@@ -70,7 +90,7 @@ export default function AdminPosts() {
     const [stats, categories, cities] = await Promise.all([
       baiDangApi.adminThongKe(), danhMucApi.cay(), diaChiApi.thanhPho(),
     ]);
-    return { stats, categories: flattenCategories(categories), cities };
+    return { stats, categories, cities };
   }, []);
 
   useEffect(() => { setSelectedIds([]); }, [filter, categoryId, cityId, keyword, sort, page, pageSize]);
@@ -80,6 +100,26 @@ export default function AdminPosts() {
   const totalPages = Math.max(1, data?.totalPages ?? 1);
   const selectedAll = rows.length > 0 && rows.every((post) => selectedIds.includes(post.id));
   const statusOptions = useMemo(() => Object.entries(statusLabels) as [TrangThaiBaiDang, string][], []);
+  const selectedCategoryName = useMemo(() => {
+    const findName = (items: DanhMuc[]): string | undefined => {
+      for (const item of items) {
+        if (String(item.id) === categoryId) return item.tenDanhMuc;
+        const nested = findName(item.danhMucCons ?? []);
+        if (nested) return nested;
+      }
+      return undefined;
+    };
+    return findName(meta?.categories ?? []);
+  }, [categoryId, meta?.categories]);
+
+  const renderCategoryTree = (items: DanhMuc[], depth = 0): React.ReactNode => items.map((item) => {
+    const isTopLevel = depth === 0;
+    const children = item.danhMucCons ?? [];
+    return <div className="admin-post-category-tree-node" key={item.id}>
+      <button type="button" role="treeitem" aria-level={depth + 1} aria-selected={!isTopLevel && String(item.id) === categoryId} className={`admin-post-category-option${isTopLevel ? " is-parent" : ""}${String(item.id) === categoryId ? " is-selected" : ""}`} style={{ "--category-depth": depth } as React.CSSProperties} disabled={isTopLevel} onClick={() => { if (isTopLevel) return; setCategoryId(String(item.id)); setPage(1); setCategoryOpen(false); }}><span className="admin-post-category-branch">{isTopLevel ? <Icon name="tag" size={15}/> : <i aria-hidden="true"/>}</span><span>{item.tenDanhMuc}</span>{isTopLevel && <small>Danh mục cha</small>}{String(item.id) === categoryId && <Icon name="check" size={15}/>}</button>
+      {children.length > 0 && <div className="admin-post-category-children" role="group">{renderCategoryTree(children, depth + 1)}</div>}
+    </div>;
+  });
 
   const refreshData = () => { reload(); reloadMeta(); };
   const selectPage = (checked: boolean) => setSelectedIds(checked ? rows.map((post) => post.id) : []);
@@ -93,6 +133,7 @@ export default function AdminPosts() {
       const result = await baiDangApi.adminCapNhatHangLoat(selectedIds, status);
       toast("Đã " + (status === "DaDuyet" ? "duyệt " : "từ chối ") + result.updatedCount + " bài đăng.", "ok");
       setSelectedIds([]);
+      window.dispatchEvent(new Event("admin-posts-updated"));
       refreshData();
     } catch (err) { toast(getErrorMessage(err), "error"); }
     finally { setBusy(false); }
@@ -104,6 +145,7 @@ export default function AdminPosts() {
     try {
       await baiDangApi.adminCapNhatTrangThai(editing.id, editing.trangThai);
       toast("Đã cập nhật trạng thái bài đăng.", "ok");
+      window.dispatchEvent(new Event("admin-posts-updated"));
       setEditing(null);
       refreshData();
     } catch (err) { toast(getErrorMessage(err), "error"); }
@@ -125,7 +167,7 @@ export default function AdminPosts() {
   return <section className="admin-posts-page">
     <header className="admin-posts-heading">
       <div><span className="admin-posts-eyebrow">QUẢN TRỊ NỘI DUNG</span><h1>Quản lý bài đăng</h1><p>Theo dõi, kiểm duyệt và cập nhật trạng thái bài đăng trên hệ thống.</p></div>
-      <div className="admin-posts-heading-actions"><AdminRefreshButton/><button type="button" className="admin-posts-export" onClick={() => window.print()}><Icon name="image" size={17}/> Xuất danh sách</button></div>
+      <div className="admin-posts-heading-actions"><button type="button" className="admin-posts-export" onClick={() => window.print()}><Icon name="image" size={17}/> Xuất danh sách</button><AdminRefreshButton/></div>
     </header>
 
     <section className="admin-posts-stats" aria-label="Thống kê bài đăng">
@@ -149,15 +191,15 @@ export default function AdminPosts() {
       </div>
       <div className="admin-post-filters">
         <label className="admin-post-search"><Icon name="search" size={17}/><input value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="Tiêu đề, mã tin hoặc người đăng…" /></label>
-        <label className="admin-post-select"><select value={categoryId} onChange={(event) => { setCategoryId(event.target.value); setPage(1); }}><option value="">Tất cả danh mục</option>{meta?.categories.map((item) => <option key={item.id} value={item.id}>{item.tenDanhMuc}</option>)}</select></label>
+        <div className="admin-post-select admin-post-category-select" ref={categoryMenuRef}><button type="button" className="admin-post-category-trigger" aria-haspopup="tree" aria-expanded={categoryOpen} onClick={() => setCategoryOpen((open) => !open)}><span>{selectedCategoryName ?? "Tất cả danh mục"}</span><Icon name="down" size={15}/></button>{categoryOpen && <div className="admin-post-category-menu" role="tree" aria-label="Chọn danh mục bài đăng"><button type="button" className={`admin-post-category-option admin-post-category-all${!categoryId ? " is-selected" : ""}`} role="treeitem" aria-selected={!categoryId} onClick={() => { setCategoryId(""); setPage(1); setCategoryOpen(false); }}><span className="admin-post-category-branch"><Icon name="grid" size={15}/></span><span>Tất cả danh mục</span>{!categoryId && <Icon name="check" size={15}/>}</button>{renderCategoryTree(meta?.categories ?? [])}</div>}</div>
         <label className="admin-post-select"><select value={cityId} onChange={(event) => { setCityId(event.target.value); setPage(1); }}><option value="">Khu vực: Toàn quốc</option>{meta?.cities.map((city: ThanhPho) => <option key={city.id} value={city.id}>{city.tenThanhPho}</option>)}</select></label>
         <label className="admin-post-select"><select value={sort} onChange={(event) => { setSort(event.target.value); setPage(1); }}><option value="moiNhat">Mới nhất</option><option value="cuNhat">Cũ nhất</option></select></label>
         <button type="button" className="admin-post-refresh" aria-label="Đặt lại bộ lọc" onClick={() => { setSearchInput(""); setKeyword(""); setCategoryId(""); setCityId(""); setFilter("TatCa"); setSort("moiNhat"); setPage(1); }}><Icon name="image" size={16}/></button>
       </div>
       {error && <p className="admin-post-inline-error">{error}</p>}
-      <div className="admin-post-table-wrap" aria-busy={loading || busy}>
-        <table className={"admin-post-table" + (loading || busy ? " is-loading" : "")}><thead><tr><th><input type="checkbox" aria-label="Chọn tất cả bài trên trang" checked={selectedAll} onChange={(event) => selectPage(event.target.checked)}/></th><th>MÃ TIN &amp; ẢNH</th><th>TIÊU ĐỀ &amp; DANH MỤC</th><th>NGƯỜI ĐĂNG</th><th>GIÁ NIÊM YẾT</th><th>THỜI GIAN TẠO</th><th>TRẠNG THÁI</th><th>HÀNH ĐỘNG</th></tr></thead>
-          <tbody>{loading || busy ? Array.from({ length: Math.min(pageSize, 8) }, (_, index) => <tr className="admin-post-skeleton-row" key={"skeleton-" + index} aria-hidden="true">{Array.from({ length: 8 }, (_, cell) => <td key={cell}><i/></td>)}</tr>) : rows.length ? rows.map((post) => <tr key={post.id}>
+      <div className="admin-post-table-wrap" aria-busy={loading || busy || filterLoading}>
+        <table className={"admin-post-table" + (loading || busy || filterLoading ? " is-loading" : "")}><thead><tr><th><input type="checkbox" aria-label="Chọn tất cả bài trên trang" checked={selectedAll} onChange={(event) => selectPage(event.target.checked)}/></th><th>MÃ TIN &amp; ẢNH</th><th>TIÊU ĐỀ &amp; DANH MỤC</th><th>NGƯỜI ĐĂNG</th><th>GIÁ NIÊM YẾT</th><th>THỜI GIAN TẠO</th><th>TRẠNG THÁI</th><th>HÀNH ĐỘNG</th></tr></thead>
+          <tbody>{loading || busy || filterLoading ? Array.from({ length: Math.min(pageSize, 8) }, (_, index) => <tr className="admin-post-skeleton-row" key={"skeleton-" + index} aria-hidden="true">{Array.from({ length: 8 }, (_, cell) => <td key={cell}><i/></td>)}</tr>) : rows.length ? rows.map((post) => <tr key={post.id}>
             <td><input type="checkbox" aria-label={"Chọn tin " + post.maTin} checked={selectedIds.includes(post.id)} onChange={(event) => toggleSelected(post.id, event.target.checked)}/></td>
             <td><div className="admin-post-product">{post.anhDaiDien ? <img src={post.anhDaiDien} alt=""/> : <span className="admin-post-no-image"><Icon name="image" size={17}/></span>}<span>{post.maTin || "#" + post.id}</span></div></td>
             <td><strong className="admin-post-title">{post.tieuDe}</strong><small className="admin-post-category">{post.tenDanhMuc}</small></td>

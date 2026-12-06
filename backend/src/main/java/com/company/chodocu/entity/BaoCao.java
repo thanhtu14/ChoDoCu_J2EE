@@ -25,7 +25,7 @@ public class BaoCao extends BaseEntity {
     @Column(name = "ngayTao", nullable = false)
     private LocalDateTime ngayTao = LocalDateTime.now();
 
-    /** ChoXuLy / DaXuLy / TuChoi. */
+    /** ChoXuLy / DaXuLy. Các trạng thái lịch sử khác được chuẩn hóa khi trả dữ liệu. */
     @Column(name = "trangThai", nullable = false, length = 50)
     private String trangThai = "ChoXuLy";
 }

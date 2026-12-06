@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { phanQuyenApi } from "../../api/quanTri";
 import PermissionPicker from "../../components/admin/PermissionPicker";
+import AdminRoleUsers from "../../components/admin/AdminRoleUsers";
+import AdminEmployeeCreateForm from "../../components/admin/AdminEmployeeCreateForm";
 import { Card, TextInput } from "../../components/account/FormControls";
 import FormAlert from "../../components/auth/FormAlert";
 import { ErrorBox } from "../../components/common/State";
@@ -32,6 +34,8 @@ export default function AdminRoles() {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [section, setSection] = useState<"roles" | "users">("roles");
+  const [employeeListVersion, setEmployeeListVersion] = useState(0);
 
   const current: VaiTroItem | undefined =
     typeof selected === "number"
@@ -40,7 +44,8 @@ export default function AdminRoles() {
 
   // Chọn vai trò đầu tiên khi tải xong.
   useEffect(() => {
-    if (data && selected === null && data.vaiTro.length) setSelected(data.vaiTro[0].id);
+    const firstEditableRole = data?.vaiTro.find((role) => role.maVaiTro !== "User");
+    if (firstEditableRole && selected === null) setSelected(firstEditableRole.id);
   }, [data, selected]);
 
   useEffect(() => {
@@ -54,8 +59,8 @@ export default function AdminRoles() {
     }
   }, [selected, current?.id, current?.quyen.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const locked = current?.ten === "Admin"; // Admin luôn đủ quyền, không chỉnh để tránh tự cắt quyền
-  if (loading) return <AdminPageSkeleton variant="form" />;
+  const locked = current?.maVaiTro === "Admin" || current?.maVaiTro === "User"; // Giữ vai trò gốc Admin/User an toàn
+  if (loading) return <AdminPageSkeleton variant="roles" />;
 
   const save = async () => {
     setErr("");
@@ -98,28 +103,46 @@ export default function AdminRoles() {
   return (
     <div className="flex flex-col gap-space-lg">
       <div className="admin-simple-heading">
-        <h1 className="m-0 font-headline-1 text-headline-1 text-on-surface">
-          Phân quyền
-        </h1>
+        <div>
+          <h1 className="m-0 font-headline-1 text-headline-1 text-on-surface">Phân quyền</h1>
+        </div>
         <AdminRefreshButton />
-        <p className="m-0 mt-space-2xs font-body-2 text-body-2 text-on-surface-variant">
-          Tạo vai trò và chọn quyền cho từng vai trò. Để cấp vai trò hoặc quyền riêng cho
-          một người, vào Người dùng → Phân quyền.
-        </p>
       </div>
 
-      {loading && <AdminPageSkeleton variant="form" />}
-      {!loading && error && (
+      {data && (
+        <Card className="p-space-lg">
+          <div className="mb-space-sm">
+            <h2 className="m-0 font-headline-2 text-headline-2 text-on-surface">Thống kê vai trò</h2>
+            <p className="m-0 mt-space-2xs font-body-2 text-body-2 text-on-surface-variant">Số tài khoản đang được gán cho từng role, bao gồm cả role User.</p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse font-body-2 text-body-2 text-on-surface admin-users-table admin-role-table">
+              <thead><tr className="text-left text-on-surface-variant font-caption-bold text-caption-bold"><th className="p-space-md">ROLE</th><th className="p-space-md">SỐ NGƯỜI DÙNG</th><th className="p-space-md">SỐ QUYỀN</th><th className="p-space-md">PHÂN LOẠI</th></tr></thead>
+              <tbody>{data.vaiTro.map((role) => <tr key={role.id} className="border-t border-surface-variant"><td className="p-space-md"><strong>{role.ten}</strong></td><td className="p-space-md">{role.soNguoiDung.toLocaleString("vi-VN")}</td><td className="p-space-md">{role.quyen.length}</td><td className="p-space-md">{role.maVaiTro === "User" ? "Role mặc định" : role.laHeThong ? "Role hệ thống" : "Role tùy chỉnh"}</td></tr>)}</tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+
+      <div className="flex flex-wrap gap-space-xs" role="tablist" aria-label="Nội dung phân quyền">
+        <button type="button" role="tab" aria-selected={section === "roles"} onClick={() => setSection("roles")} className={`px-space-lg py-space-sm rounded-lg border-0 cursor-pointer font-button-text text-button-text transition-colors ${section === "roles" ? "bg-primary-container text-on-primary hover:bg-primary" : "bg-surface-container-low text-on-surface hover:bg-surface-container-high"}`}>Vai trò &amp; quyền</button>
+        <button type="button" role="tab" aria-selected={section === "users"} onClick={() => setSection("users")} className={`px-space-lg py-space-sm rounded-lg border-0 cursor-pointer font-button-text text-button-text transition-colors ${section === "users" ? "bg-primary-container text-on-primary hover:bg-primary" : "bg-surface-container-low text-on-surface hover:bg-surface-container-high"}`}>Tạo tài khoản &amp; nhân viên</button>
+      </div>
+
+      {section === "users" && data && <div className="flex flex-col gap-space-lg"><AdminEmployeeCreateForm roles={data.vaiTro} onCreated={() => { reload(); setEmployeeListVersion((version) => version + 1); }} /><AdminRoleUsers key={employeeListVersion} roles={data.vaiTro} /></div>}
+
+      {section === "roles" && loading && <AdminPageSkeleton variant="form" />}
+      {section === "roles" && !loading && error && (
         <ErrorBox
           message={error}
           onRetry={reload}
         />
       )}
 
-      {!loading && data && (
+      {section === "roles" && !loading && data && (
         <div className="grid grid-cols-1 md:grid-cols-[240px_1fr] gap-space-lg items-start">
           <Card className="p-space-sm flex flex-col gap-space-2xs">
-            {data.vaiTro.map((v) => (
+            {data.vaiTro.filter((role) => role.maVaiTro !== "User").map((v) => (
               <button
                 key={v.id}
                 type="button"
@@ -157,7 +180,7 @@ export default function AdminRoles() {
                 }
               />
               {locked && (
-                <FormAlert message="Admin luôn có đầy đủ quyền, không thể chỉnh sửa." />
+                <FormAlert message={current?.maVaiTro === "Admin" ? "Admin luôn có đầy đủ quyền, không thể chỉnh sửa." : "Vai trò User là vai trò mặc định cho khách hàng, không thể chỉnh sửa quyền."} />
               )}
               <PermissionPicker
                 quyen={data.quyen}

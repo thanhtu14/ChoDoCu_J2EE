@@ -23,21 +23,26 @@ public final class AppPermissions {
     public static final String PHAN_QUYEN_QUAN_LY = "PhanQuyen.QuanLy";
 
     /** Mã chức năng -> tên hiển thị. */
+    public record ChiTiet(String ten, String moTa) {}
+    public static final Map<String, ChiTiet> DANH_MUC;
     public static final Map<String, String> TEN_CHUC_NANG;
 
     static {
-        Map<String, String> map = new LinkedHashMap<>();
-        map.put(BAI_DANG_TAO, "Đăng bài");
-        map.put(BAI_DANG_DUYET, "Duyệt / từ chối bài đăng");
-        map.put(BAI_DANG_XOA_BAT_KY, "Xóa bài đăng của bất kỳ ai");
-        map.put(DANH_MUC_QUAN_LY, "Quản lý danh mục");
-        map.put(BANNER_QUAN_LY, "Quản lý banner");
-        map.put(DICH_VU_QUAN_LY, "Quản lý dịch vụ");
-        map.put(BAO_CAO_XU_LY, "Xử lý báo cáo vi phạm");
-        map.put(NGUOI_DUNG_XEM, "Xem danh sách người dùng");
-        map.put(NGUOI_DUNG_KHOA, "Khóa / mở khóa người dùng");
-        map.put(PHAN_QUYEN_QUAN_LY, "Quản lý vai trò và phân quyền");
-        TEN_CHUC_NANG = Collections.unmodifiableMap(map);
+        Map<String, ChiTiet> map = new LinkedHashMap<>();
+        map.put(BAI_DANG_TAO, new ChiTiet("Đăng bài", "Tạo tin đăng mới trên sàn."));
+        map.put(BAI_DANG_DUYET, new ChiTiet("Duyệt bài đăng", "Duyệt hoặc từ chối nội dung đang chờ."));
+        map.put(BAI_DANG_XOA_BAT_KY, new ChiTiet("Gỡ bài đăng", "Ẩn hoặc xóa bài đăng vi phạm."));
+        map.put(DANH_MUC_QUAN_LY, new ChiTiet("Quản lý danh mục", "Thêm, sửa và sắp xếp danh mục."));
+        map.put(BANNER_QUAN_LY, new ChiTiet("Quản lý banner", "Thay đổi banner hiển thị trên trang chủ."));
+        map.put(DICH_VU_QUAN_LY, new ChiTiet("Quản lý dịch vụ", "Quản lý gói dịch vụ và nội dung liên quan."));
+        map.put(BAO_CAO_XU_LY, new ChiTiet("Xử lý báo cáo", "Tiếp nhận và xử lý báo cáo vi phạm."));
+        map.put(NGUOI_DUNG_XEM, new ChiTiet("Xem người dùng", "Xem danh sách và hồ sơ tài khoản."));
+        map.put(NGUOI_DUNG_KHOA, new ChiTiet("Khóa tài khoản", "Khóa hoặc mở khóa tài khoản người dùng."));
+        map.put(PHAN_QUYEN_QUAN_LY, new ChiTiet("Quản lý phân quyền", "Tạo vai trò và phân quyền cho nhân viên."));
+        DANH_MUC = Collections.unmodifiableMap(map);
+        Map<String, String> names = new LinkedHashMap<>();
+        map.forEach((code, detail) -> names.put(code, detail.ten()));
+        TEN_CHUC_NANG = Collections.unmodifiableMap(names);
     }
 
     public static final Set<String> ALL = TEN_CHUC_NANG.keySet();

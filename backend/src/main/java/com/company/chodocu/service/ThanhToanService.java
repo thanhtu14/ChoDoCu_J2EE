@@ -2,6 +2,8 @@ package com.company.chodocu.service;
 
 import com.company.chodocu.dto.thanhtoan.TaoThanhToanRequest;
 import com.company.chodocu.dto.thanhtoan.ThanhToanResponse;
+import com.company.chodocu.dto.thanhtoan.GiaoDichAdminResponse;
+import com.company.chodocu.dto.thanhtoan.ThongKeThanhToanAdminResponse;
 import com.company.chodocu.entity.*;
 import com.company.chodocu.enums.TrangThaiMuaDichVu;
 import com.company.chodocu.enums.TrangThaiThanhToan;
@@ -20,6 +22,7 @@ import java.util.Locale;
 import java.time.LocalDate;
 import java.math.RoundingMode;
 import java.util.UUID;
+import java.util.ArrayList;
 
 @Service
 public class ThanhToanService {
@@ -126,6 +129,90 @@ public class ThanhToanService {
         if (value instanceof Number number)
             return BigDecimal.valueOf(number.doubleValue());
         return value == null ? BigDecimal.ZERO : new BigDecimal(value.toString());
+    }
+
+    /** KPI giao dịch thành công và tổng doanh thu tích lũy; tăng trưởng so sánh tháng này với tháng trước. */
+    @Transactional(readOnly = true)
+    public ThongKeThanhToanAdminResponse.ThanhCong thongKeThanhCongQuanTri() {
+        Object[] totals = paymentRepository.summarizeAllSuccessfulPayments(TrangThaiThanhToan.THANH_CONG).get(0);
+        long transactionCount = ((Number) totals[0]).longValue();
+        BigDecimal allTimeRevenue = toBigDecimal(totals[1]);
+
+        LocalDate today = LocalDate.now();
+        LocalDate currentMonthStart = today.withDayOfMonth(1);
+        LocalDate nextMonthStart = currentMonthStart.plusMonths(1);
+        LocalDate previousMonthStart = currentMonthStart.minusMonths(1);
+        BigDecimal currentMonthRevenue = toBigDecimal(paymentSummaryRow(
+                currentMonthStart.atStartOfDay(), nextMonthStart.atStartOfDay())[0]);
+        BigDecimal previousMonthRevenue = toBigDecimal(paymentSummaryRow(
+                previousMonthStart.atStartOfDay(), currentMonthStart.atStartOfDay())[0]);
+        double change = percentChange(currentMonthRevenue, previousMonthRevenue);
+
+        return new ThongKeThanhToanAdminResponse.ThanhCong(transactionCount, allTimeRevenue, change);
+    }
+
+    /** KPI số giao dịch chờ và tổng số tiền đang chờ xử lý trên toàn hệ thống. */
+    @Transactional(readOnly = true)
+    public ThongKeThanhToanAdminResponse.DangCho thongKeDangChoQuanTri() {
+        Object[] totals = paymentRepository.summarizeAllPendingPayments(TrangThaiThanhToan.CHO_XU_LY).get(0);
+        return new ThongKeThanhToanAdminResponse.DangCho(
+                ((Number) totals[0]).longValue(), toBigDecimal(totals[1]));
+    }
+
+    /** KPI giao dịch thất bại; trạng thái hoàn tiền chưa tồn tại trong dữ liệu backend hiện tại. */
+    @Transactional(readOnly = true)
+    public ThongKeThanhToanAdminResponse.ThatBaiHoanTien thongKeThatBaiHoanTienQuanTri() {
+        long failedCount = paymentRepository.countByTrangThai(TrangThaiThanhToan.THAT_BAI);
+        long allCount = paymentRepository.count();
+        double failureRate = allCount == 0 ? 0 : BigDecimal.valueOf(failedCount)
+                .multiply(BigDecimal.valueOf(100)).divide(BigDecimal.valueOf(allCount), 2, RoundingMode.HALF_UP)
+                .doubleValue();
+        return new ThongKeThanhToanAdminResponse.ThatBaiHoanTien(failedCount, allCount, failureRate, false);
+    }
+
+    /** KPI phương thức thanh toán được sử dụng nhiều nhất và tỷ trọng trên toàn bộ giao dịch. */
+    @Transactional(readOnly = true)
+    public ThongKeThanhToanAdminResponse.CongPhoBien thongKeCongPhoBienQuanTri() {
+        List<Object[]> rows = paymentRepository.countPaymentsByMethod();
+        long allCount = paymentRepository.count();
+        if (rows.isEmpty() || allCount == 0) {
+            return new ThongKeThanhToanAdminResponse.CongPhoBien("Chưa có dữ liệu", 0, allCount, 0);
+        }
+        String mostPopularName = (String) rows.get(0)[0];
+        long mostPopularCount = ((Number) rows.get(0)[1]).longValue();
+        double share = BigDecimal.valueOf(mostPopularCount).multiply(BigDecimal.valueOf(100))
+                .divide(BigDecimal.valueOf(allCount), 1, RoundingMode.HALF_UP).doubleValue();
+        return new ThongKeThanhToanAdminResponse.CongPhoBien(mostPopularName, mostPopularCount, allCount, share);
+    }
+
+    /** Danh sách toàn bộ giao dịch, sắp xếp mới nhất trước; frontend tự tìm kiếm, lọc và phân trang. */
+    @Transactional(readOnly = true)
+    public List<GiaoDichAdminResponse> danhSachQuanTri() {
+        List<ThanhToan> payments = paymentRepository.findAllDetailedForAdmin();
+        List<GiaoDichAdminResponse> result = new ArrayList<>();
+        for (ThanhToan payment : payments) {
+            result.add(toAdminResponse(payment));
+        }
+        return result;
+    }
+
+    private GiaoDichAdminResponse toAdminResponse(ThanhToan payment) {
+        MuaDichVu purchase = payment.getMuaDichVu();
+        NguoiDung user = purchase.getNguoiDung();
+        DichVu service = purchase.getDichVu();
+        return new GiaoDichAdminResponse(payment.getId(), purchase.getId(), payment.getMaGiaoDichNgoai(),
+                payment.getMaGiaoDichCongTT(), payment.getMaPhanHoiCongTT(), user.getId(), user.getHoTen(),
+                user.getSoDienThoai(), user.getEmail(), service.getId(), service.getTenDichVu(), payment.getTongTien(),
+                payment.getPhuongThucThanhToan().getTenPhuongThuc(), payment.getNgayTao(), payment.getNgayThanhToan(),
+                payment.getNgayHetHanThanhToan(), payment.getTrangThai().getMa(), purchase.getTrangThai().getMa());
+    }
+
+    private double percentChange(BigDecimal current, BigDecimal previous) {
+        if (previous.signum() == 0) {
+            return current.signum() == 0 ? 0 : 100;
+        }
+        return current.subtract(previous).multiply(BigDecimal.valueOf(100))
+                .divide(previous, 1, RoundingMode.HALF_UP).doubleValue();
     }
 
     @Transactional

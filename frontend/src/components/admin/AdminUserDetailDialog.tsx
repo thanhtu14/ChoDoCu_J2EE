@@ -1,5 +1,7 @@
 import type { NguoiDungListItem } from "../../types";
 import MaterialIcon from "../common/MaterialIcon";
+import { createPortal } from "react-dom";
+import { useEffect } from "react";
 
 interface Props { user: NguoiDungListItem; onClose: () => void }
 
@@ -13,9 +15,14 @@ function Field({ label, value }: { label: string; value: string }) {
 }
 
 export default function AdminUserDetailDialog({ user, onClose }: Props) {
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = previousOverflow; };
+  }, []);
   const extra = profileExtras[user.id] ?? { birthDate: "Chưa cập nhật", gender: "Chưa cập nhật", city: "Chưa cập nhật", district: "Chưa cập nhật", posts: user.luotDang, boosts: 0, phoneVerified: false, cccd: "Chưa xác thực" };
   const active = user.trangThai === "HoatDong";
-  return <div className="admin-user-detail-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  return createPortal(<div className="admin-user-detail-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <section className="admin-user-detail-dialog" role="dialog" aria-modal="true" aria-labelledby="admin-user-detail-title">
       <header className="admin-user-detail-top"><div><h2 id="admin-user-detail-title">Hồ sơ người dùng: {user.hoTen} (ID: #{user.id})</h2><span className={`admin-user-detail-status ${active ? "is-active" : "is-locked"}`}>● {active ? "HOẠT ĐỘNG" : user.trangThai.toLocaleUpperCase("vi")}</span></div><button type="button" className="admin-user-detail-close" onClick={onClose}>←　Quay lại danh sách người dùng</button></header>
       <div className="admin-user-detail-summary"><div className="admin-user-detail-avatar">{user.hoTen.split(/\s+/).slice(-1)[0].slice(0, 1)}</div><div><strong>{user.hoTen}</strong><span>{user.email}</span><small>Mã thành viên: #USR-{user.id}　·　Ngày tham gia: {new Date(user.ngayTao).toLocaleDateString("vi-VN")}</small></div><div className="admin-user-detail-buttons"><button type="button" onClick={onClose}><MaterialIcon name="tune" size={15} /> Đổi trạng thái</button></div></div>
@@ -25,5 +32,5 @@ export default function AdminUserDetailDialog({ user, onClose }: Props) {
       </div>
       <footer className="admin-user-detail-footer"><span>Hồ sơ chi tiết · Dữ liệu được đồng bộ từ tài khoản người dùng</span><button type="button" onClick={onClose}>Đóng hồ sơ</button></footer>
     </section>
-  </div>;
+  </div>, document.body);
 }

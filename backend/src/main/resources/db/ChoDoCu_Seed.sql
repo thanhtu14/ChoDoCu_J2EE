@@ -681,7 +681,7 @@ INSERT INTO [baoCao] ([idBaoCao], [idNguoiDung], [idBaiDang], [noiDung], [ngayTa
     (1, 5, 23, N'Người bán yêu cầu đặt cọc trước khi xem mèo, nghi lừa đảo.', DATEADD(HOUR, -1, @now), N'ChoXuLy'),
     (2, 7, 16, N'Giá đăng thấp bất thường so với thị trường, nghi tin ảo.', DATEADD(HOUR, -2, @now), N'ChoXuLy'),
     (3, 4, 10, N'Ảnh sản phẩm lấy trên mạng, không phải ảnh thật.', DATEADD(DAY, -4, DATEADD(HOUR, -3, @now)), N'DaXuLy'),
-    (4, 8, 20, N'Nghi giày fake.', DATEADD(DAY, -6, DATEADD(HOUR, -4, @now)), N'BoQua');
+    (4, 8, 20, N'Nghi giày fake.', DATEADD(DAY, -6, DATEADD(HOUR, -4, @now)), N'DaXuLy');
 SET IDENTITY_INSERT [baoCao] OFF;
 
 -- lichSuTimKiem

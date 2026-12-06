@@ -6,7 +6,17 @@ export const PLACEHOLDER =
   );
 
 export function imgSrc(url?: string | null): string {
-  return url && url.trim() ? url : PLACEHOLDER;
+  if (!url || !url.trim()) return PLACEHOLDER;
+  const normalized = url.trim();
+  const apiBase = import.meta.env.VITE_API_URL;
+  if (normalized.startsWith("/api/") && apiBase?.startsWith("http")) {
+    try {
+      return `${new URL(apiBase).origin}${normalized}`;
+    } catch {
+      return normalized;
+    }
+  }
+  return normalized;
 }
 
 export function onImgError(e: { currentTarget: HTMLImageElement }) {

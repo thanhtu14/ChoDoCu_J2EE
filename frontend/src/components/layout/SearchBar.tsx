@@ -38,7 +38,7 @@ export default function SearchBar() {
     <form
       role="search"
       onSubmit={submit}
-      className="flex items-center w-full h-12 bg-surface-container-low rounded-xl px-space-2xs transition-all focus-within:bg-surface-container-lowest focus-within:shadow-[0_0_0_2px_#ff7a00]"
+      className="site-search flex items-center w-full h-12 px-space-2xs"
     >
       <label className="relative flex items-center shrink-0 pl-space-md">
         <MaterialIcon
@@ -84,7 +84,7 @@ export default function SearchBar() {
       />
       <button
         type="submit"
-        className="h-10 px-space-lg bg-primary-container text-on-primary font-button-text text-button-text rounded-lg border-0 cursor-pointer hover:bg-primary transition-colors flex items-center justify-center gap-space-2xs shadow-sm"
+        className="site-search-btn h-10 px-space-lg font-button-text text-button-text border-0 cursor-pointer flex items-center justify-center gap-space-2xs"
       >
         <MaterialIcon
           name="search"

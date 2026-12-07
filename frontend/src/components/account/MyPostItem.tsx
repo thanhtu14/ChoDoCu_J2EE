@@ -40,6 +40,9 @@ interface Props {
   busy: boolean;
   onSelect: (checked: boolean) => void;
   onToggleHidden: () => void;
+  /** Còn lượt đẩy tin: bấm "Đẩy tin" sẽ đẩy ngay; hết lượt thì dẫn tới trang mua dịch vụ. */
+  coLuotDay: boolean;
+  onPush: () => void;
 }
 
 /** Một dòng trong danh sách "Tin đăng của tôi": ảnh, thông tin chính và các thao tác theo trạng thái. */
@@ -49,6 +52,8 @@ export default function MyPostItem({
   busy,
   onSelect,
   onToggleHidden,
+  coLuotDay,
+  onPush,
 }: Props) {
   const view = STATUS_VIEW[post.trangThai];
   const accent =
@@ -147,19 +152,34 @@ export default function MyPostItem({
         )}
 
         <div className="mt-space-xs flex flex-wrap items-center gap-space-sm">
-          {post.trangThai === "DaDuyet" && (
-            <Link
-              to="/dich-vu"
-              className={`${action} bg-primary-container hover:bg-primary text-on-primary`}
-            >
-              <MaterialIcon
-                name="bolt"
-                size={16}
-                filled
-              />{" "}
-              Đẩy tin
-            </Link>
-          )}
+          {post.trangThai === "DaDuyet" &&
+            (coLuotDay ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={onPush}
+                className={`${action} bg-primary-container hover:bg-primary text-on-primary`}
+              >
+                <MaterialIcon
+                  name="bolt"
+                  size={16}
+                  filled
+                />{" "}
+                Đẩy tin
+              </button>
+            ) : (
+              <Link
+                to="/dich-vu"
+                title="Bạn đã hết lượt đẩy tin"
+                className={`${action} bg-primary-container hover:bg-primary text-on-primary`}
+              >
+                <MaterialIcon
+                  name="shopping_cart"
+                  size={16}
+                />{" "}
+                Mua lượt đẩy
+              </Link>
+            ))}
           {post.trangThai === "TuChoi" && (
             <Link
               to="/dang-bai"
@@ -172,16 +192,19 @@ export default function MyPostItem({
               Đăng lại
             </Link>
           )}
-          <Link
-            to={`/bai-dang/${post.id}`}
-            className={actionQuiet}
-          >
-            <MaterialIcon
-              name="open_in_new"
-              size={16}
-            />{" "}
-            Xem tin
-          </Link>
+          {/* Tin chưa duyệt (hoặc bị từ chối/ẩn) chưa xem công khai được. */}
+          {post.trangThai === "DaDuyet" && (
+            <Link
+              to={`/bai-dang/${post.id}`}
+              className={actionQuiet}
+            >
+              <MaterialIcon
+                name="open_in_new"
+                size={16}
+              />{" "}
+              Xem tin
+            </Link>
+          )}
           {(post.trangThai === "DaDuyet" || post.trangThai === "DaAn") && (
             <button
               type="button"

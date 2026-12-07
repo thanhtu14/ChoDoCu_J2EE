@@ -20,6 +20,10 @@ import java.util.UUID;
 public class NguoiDung extends BaseEntity {
     /** soDienThoai là NOT NULL + UNIQUE: tài khoản chưa có số dùng giá trị tạm bắt đầu bằng tiền tố này. */
     public static final String TIEN_TO_SDT_TAM = "~";
+    /** Số lượt đăng tin miễn phí tặng cho tài khoản mới. */
+    public static final int LUOT_DANG_MIEN_PHI = 5;
+    /** Số lượt đẩy tin miễn phí tặng cho tài khoản mới. */
+    public static final int LUOT_DAY_MIEN_PHI = 5;
 
     @Column(name = "anhNguoiDung", length = 255)
     private String anhNguoiDung;

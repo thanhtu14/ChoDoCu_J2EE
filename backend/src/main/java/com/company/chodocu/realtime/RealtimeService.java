@@ -71,8 +71,13 @@ public class RealtimeService {
         // Cả hai phía đều nhận sự kiện kèm số đếm của riêng mình:
         //  - TIN_MOI: người nhận tăng số chưa đọc; người gửi (các tab khác) cập nhật khung chat.
         //  - DA_XEM : người đọc giảm số chưa đọc; người gửi thấy "Đã xem".
-        guiTatCa(e.idNguoiGui(), payload(e.loai().name(), e.idHoiThoai(), e.idNguoiGui(), e.idNguoiGui()));
-        guiTatCa(e.idNguoiNhan(), payload(e.loai().name(), e.idHoiThoai(), e.idNguoiGui(), e.idNguoiNhan()));
+        // TIN_MOI kèm luôn nội dung tin để client hiện ngay, không phải gọi lại API.
+        Map<String, Object> guiDi = payload(e.loai().name(), e.idHoiThoai(), e.idNguoiGui(), e.idNguoiGui());
+        guiDi.put("tinNhan", e.tinNhan());
+        guiTatCa(e.idNguoiGui(), guiDi);
+        Map<String, Object> nhan = payload(e.loai().name(), e.idHoiThoai(), e.idNguoiGui(), e.idNguoiNhan());
+        nhan.put("tinNhan", e.tinNhan());
+        guiTatCa(e.idNguoiNhan(), nhan);
     }
 
     private Map<String, Object> payload(String loai, Integer idHoiThoai, Integer idNguoiGui, Integer userId) {

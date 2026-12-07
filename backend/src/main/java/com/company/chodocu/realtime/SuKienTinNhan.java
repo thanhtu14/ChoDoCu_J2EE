@@ -9,6 +9,11 @@ package com.company.chodocu.realtime;
  * @param idNguoiGui  TIN_MOI: người gửi; DA_XEM: người vừa đọc
  * @param idNguoiNhan TIN_MOI: người nhận; DA_XEM: người có tin vừa được đọc
  */
-public record SuKienTinNhan(Loai loai, Integer idHoiThoai, Integer idNguoiGui, Integer idNguoiNhan) {
+public record SuKienTinNhan(Loai loai, Integer idHoiThoai, Integer idNguoiGui, Integer idNguoiNhan,
+                            com.company.chodocu.dto.tinnhan.TinNhanResponse tinNhan) {
     public enum Loai { TIN_MOI, DA_XEM }
+
+    public SuKienTinNhan(Loai loai, Integer idHoiThoai, Integer idNguoiGui, Integer idNguoiNhan) {
+        this(loai, idHoiThoai, idNguoiGui, idNguoiNhan, null);
+    }
 }

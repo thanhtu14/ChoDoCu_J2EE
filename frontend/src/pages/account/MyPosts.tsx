@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { baiDangApi } from "../../api/baiDang";
 import MyPostItem from "../../components/account/MyPostItem";
+import PostQuota, { usePostQuota } from "../../components/account/PostQuota";
 import MaterialIcon from "../../components/common/MaterialIcon";
 import Pagination from "../../components/common/Pagination";
 import { Empty, ErrorBox, Spinner } from "../../components/common/State";
@@ -27,6 +28,7 @@ export default function MyPosts() {
   useDocumentTitle("Tin đăng của tôi");
   const toast = useToast();
   const { data, loading, error, reload } = useFetch(() => baiDangApi.cuaToi(1, 100), []);
+  const quota = usePostQuota();
   const [tab, setTab] = useState<TabKey>("all");
   const [keyword, setKeyword] = useState("");
   const [newestFirst, setNewestFirst] = useState(true);
@@ -70,6 +72,20 @@ export default function MyPosts() {
       reload();
     } catch (err) {
       toast(getErrorMessage(err, "Chưa thực hiện được. Vui lòng thử lại."), "error");
+    } finally {
+      mark([id], false);
+    }
+  };
+
+  const pushPost = async (id: number) => {
+    mark([id], true);
+    try {
+      await baiDangApi.dayTin(id);
+      toast("Đã đẩy tin lên đầu danh sách.", "ok");
+      reload();
+      quota.reload();
+    } catch (err) {
+      toast(getErrorMessage(err, "Chưa đẩy được tin. Vui lòng thử lại."), "error");
     } finally {
       mark([id], false);
     }
@@ -144,6 +160,8 @@ export default function MyPosts() {
           Đăng tin mới
         </Link>
       </div>
+
+      <PostQuota luotDang={quota.data?.luotDang} luotDay={quota.data?.luotDay} loading={quota.loading} />
 
       {loading ? (
         <Spinner />
@@ -278,6 +296,8 @@ export default function MyPosts() {
                   busy={busyIds.has(p.id)}
                   onSelect={(on) => pick(p.id, on)}
                   onToggleHidden={() => void toggleHidden(p.id, p.trangThai === "DaAn")}
+                  coLuotDay={(quota.data?.luotDay ?? 0) > 0}
+                  onPush={() => void pushPost(p.id)}
                 />
               ))}
             </div>

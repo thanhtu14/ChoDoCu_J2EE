@@ -53,6 +53,13 @@ public class TinNhanController {
         return service.danhSachTinNhan(userId(subject), idHoiThoai, page, pageSize);
     }
 
+    /** Đánh dấu đã xem tin của người kia trong hội thoại (không tải lại danh sách tin). */
+    @PutMapping("/hoi-thoai/{idHoiThoai}/da-xem")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void daXem(@AuthenticationPrincipal String subject, @PathVariable Integer idHoiThoai) {
+        service.danhDauDaXem(userId(subject), idHoiThoai);
+    }
+
     @PostMapping
     public TinNhanResponse gui(@AuthenticationPrincipal String subject, @Valid @RequestBody GuiTinNhanRequest request) {
         return service.gui(userId(subject), request);

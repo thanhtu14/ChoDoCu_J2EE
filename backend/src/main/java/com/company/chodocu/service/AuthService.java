@@ -45,6 +45,7 @@ public class AuthService {
         NguoiDung u=new NguoiDung(); u.setEmail(email); u.setMatKhauHash(encoder.encode(r.matKhau())); u.setHoTen(r.hoTen().trim());
         u.setSoDienThoai(r.soDienThoai().trim()); u.setNgaySinh(r.ngaySinh()); u.setGioiTinh(r.gioiTinh().trim());
         u.setTrangThai(TrangThaiNguoiDung.HOAT_DONG); u.setNgayTao(LocalDateTime.now()); u.getVaiTros().add(vaiTroUser());
+        u.setLuotDang(NguoiDung.LUOT_DANG_MIEN_PHI); u.setLuotDay(NguoiDung.LUOT_DAY_MIEN_PHI);
         return taoResponse(users.save(u));
     }
 
@@ -88,7 +89,7 @@ public class AuthService {
             if(u==null) {
                 u=new NguoiDung();u.setEmail(email);u.setHoTen(info.name()==null||info.name().isBlank()?email.substring(0,email.indexOf('@')):info.name().trim());
                 u.setSoDienThoai(NguoiDung.taoSoDienThoaiTam());u.setNgaySinh(java.time.LocalDate.of(1900,1,1));u.setGioiTinh("Khác");
-                u.setEmailConfirmed(true);u.setTrangThai(TrangThaiNguoiDung.HOAT_DONG);u.setNgayTao(LocalDateTime.now());u.getVaiTros().add(vaiTroUser());
+                u.setEmailConfirmed(true);u.setLuotDang(NguoiDung.LUOT_DANG_MIEN_PHI);u.setLuotDay(NguoiDung.LUOT_DAY_MIEN_PHI);u.setTrangThai(TrangThaiNguoiDung.HOAT_DONG);u.setNgayTao(LocalDateTime.now());u.getVaiTros().add(vaiTroUser());
                 if(info.picture()!=null&&info.picture().length()<=255)u.setAnhNguoiDung(info.picture());
                 u=users.save(u);
             } else if(logins.existsByNguoiDung_IdAndLoginProvider(u.getId(),DangNhapNgoai.GOOGLE)) {

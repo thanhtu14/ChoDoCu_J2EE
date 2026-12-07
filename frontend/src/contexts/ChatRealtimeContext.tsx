@@ -9,7 +9,8 @@ import {
   type ReactNode,
 } from "react";
 import { AUTH_EXPIRED_EVENT, TOKEN_KEY } from "../api/client";
-import { tinNhanApi } from "../api/tinNhan";
+import { chuanHoaTinNhan, tinNhanApi, type ApiTinNhan } from "../api/tinNhan";
+import type { TinNhan } from "../types";
 import { useAuth } from "./AuthContext";
 import { useNotifications } from "./NotificationContext";
 
@@ -20,6 +21,8 @@ export interface ChatEvent {
   idNguoiGui: number | null;
   soTinChuaDoc: number;
   soThongBaoChuaDoc: number;
+  /** Với TIN_MOI: nội dung tin vừa gửi, để hiện ngay mà không cần gọi lại API. */
+  tinNhan?: TinNhan | null;
 }
 
 interface ChatRealtimeValue {
@@ -116,7 +119,8 @@ export function ChatRealtimeProvider({ children }: { children: ReactNode }) {
       if (name !== "cap-nhat") return;
       let e: ChatEvent;
       try {
-        e = JSON.parse(raw) as ChatEvent;
+        const parsed = JSON.parse(raw) as Omit<ChatEvent, "tinNhan"> & { tinNhan?: ApiTinNhan | null };
+        e = { ...parsed, tinNhan: parsed.tinNhan ? chuanHoaTinNhan(parsed.tinNhan) : null };
       } catch {
         return;
       }

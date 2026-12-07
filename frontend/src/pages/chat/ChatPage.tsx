@@ -81,7 +81,9 @@ function Thread({
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [text, setText] = useState("");
-  const [sending, setSending] = useState(false);
+  /** Tin đang gửi (hiện ngay khi bấm Gửi, chưa có id từ server). */
+  const [outbox, setOutbox] = useState<{ key: number; noiDung: string; ngayTao: string; failed: boolean }[]>([]);
+  const outboxKey = useRef(0);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const lastIdRef = useRef(0);
@@ -112,13 +114,56 @@ function Thread({
     inputRef.current?.focus();
   }, [idHoiThoai, loadLatest]);
 
-  // Realtime: tin mới / "đã xem" của chính hội thoại này -> tải lại ngay.
+  /** Thêm/cập nhật một tin vào danh sách (khử trùng theo id). */
+  const upsert = useCallback((m: TinNhan) => {
+    setLatest((cur) => (cur.some((x) => x.id === m.id) ? cur.map((x) => (x.id === m.id ? m : x)) : [...cur, m]));
+  }, []);
+
+  // Đang mở hội thoại mà có tin của người kia tới -> báo "đã xem" (chỉ khi tab đang hiển thị).
+  const needMarkRead = useRef(false);
+  const markRead = useCallback(() => {
+    if (document.visibilityState !== "visible") {
+      needMarkRead.current = true;
+      return;
+    }
+    needMarkRead.current = false;
+    void tinNhanApi
+      .daXem(idHoiThoai)
+      .then(() => onActivityRef.current())
+      .catch(() => undefined);
+  }, [idHoiThoai]);
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && needMarkRead.current) markRead();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [markRead]);
+
+  // Realtime: tin mới được đẩy kèm nội dung -> chèn thẳng vào khung chat, không gọi lại API.
   useEffect(
     () =>
       subscribe((e) => {
-        if (e.idHoiThoai === idHoiThoai && e.loai !== "KET_NOI") void loadLatest();
+        if (e.idHoiThoai !== idHoiThoai || e.loai === "KET_NOI") return;
+        if (e.loai === "TIN_MOI") {
+          if (!e.tinNhan) return void loadLatest();
+          const m = e.tinNhan;
+          upsert(m);
+          if (m.idNguoiGui === idNguoiKia) markRead();
+          else {
+            // Tin của mình về qua realtime trước phản hồi HTTP -> bỏ bản "đang gửi" tương ứng để không hiện trùng.
+            setOutbox((cur) => {
+              const i = cur.findIndex((x) => !x.failed && x.noiDung === m.noiDung);
+              return i < 0 ? cur : [...cur.slice(0, i), ...cur.slice(i + 1)];
+            });
+          }
+        } else if (e.loai === "DA_XEM" && e.idNguoiGui === idNguoiKia) {
+          // Người kia vừa xem -> mọi tin của mình chuyển "Đã xem".
+          setLatest((cur) => cur.map((m) => (m.idNguoiGui !== idNguoiKia && !m.daXem ? { ...m, daXem: true } : m)));
+          setOlder((cur) => cur.map((m) => (m.idNguoiGui !== idNguoiKia && !m.daXem ? { ...m, daXem: true } : m)));
+        }
       }),
-    [subscribe, idHoiThoai, loadLatest],
+    [subscribe, idHoiThoai, idNguoiKia, loadLatest, upsert, markRead],
   );
 
   // Dự phòng: làm mới định kỳ (thưa hơn khi realtime đang hoạt động).
@@ -127,14 +172,17 @@ function Thread({
     return () => window.clearInterval(t);
   }, [connected, loadLatest]);
 
-  // Chỉ cuộn xuống đáy khi tin mới nhất thay đổi (không cuộn khi tải tin cũ).
+  // Chỉ cuộn xuống đáy khi có tin mới nhất / tin đang gửi (không cuộn khi tải tin cũ).
   useEffect(() => {
-    const last = latest[latest.length - 1]?.id ?? 0;
+    const last = Math.max(0, ...latest.map((m) => m.id));
     if (last !== lastIdRef.current) {
       lastIdRef.current = last;
       bottomRef.current?.scrollIntoView({ block: "end" });
     }
   }, [latest]);
+  useEffect(() => {
+    if (outbox.length) bottomRef.current?.scrollIntoView({ block: "end" });
+  }, [outbox.length]);
 
   // Ô nhập tự giãn theo nội dung (tối đa ~5 dòng, phần còn lại cuộn).
   useEffect(() => {
@@ -159,22 +207,35 @@ function Thread({
     }
   };
 
-  const send = async (e?: FormEvent) => {
-    e?.preventDefault();
-    const content = text.trim();
-    if (!content || sending) return;
-    setSending(true);
+  /** Gửi tin: hiện ngay trong khung chat (optimistic), xoá ô nhập liền, không chờ server. */
+  const deliver = async (key: number, content: string) => {
     try {
-      await tinNhanApi.gui(idNguoiKia, content);
-      setText("");
-      await loadLatest();
+      const saved = await tinNhanApi.gui(idNguoiKia, content);
+      upsert(saved);
+      setOutbox((cur) => cur.filter((x) => x.key !== key));
       onActivityRef.current();
     } catch (err) {
-      toast(getErrorMessage(err), "error");
-    } finally {
-      setSending(false);
-      inputRef.current?.focus();
+      setOutbox((cur) => cur.map((x) => (x.key === key ? { ...x, failed: true } : x)));
+      toast(getErrorMessage(err, "Chưa gửi được tin nhắn."), "error");
     }
+  };
+
+  const send = (e?: FormEvent) => {
+    e?.preventDefault();
+    const content = text.trim();
+    if (!content) return;
+    const key = ++outboxKey.current;
+    setOutbox((cur) => [...cur, { key, noiDung: content, ngayTao: new Date().toISOString(), failed: false }]);
+    setText("");
+    inputRef.current?.focus();
+    void deliver(key, content);
+  };
+
+  const retry = (key: number) => {
+    const item = outbox.find((x) => x.key === key);
+    if (!item) return;
+    setOutbox((cur) => cur.map((x) => (x.key === key ? { ...x, failed: false } : x)));
+    void deliver(key, item.noiDung);
   };
 
   // Enter = gửi, Shift+Enter = xuống dòng. Bỏ qua khi bộ gõ tiếng Việt (Telex/VNI) đang ghép chữ.
@@ -231,7 +292,7 @@ function Thread({
             message={error}
             onRetry={() => void loadLatest()}
           />
-        ) : merged.length === 0 ? (
+        ) : merged.length === 0 && outbox.length === 0 ? (
           <div className="chat-thread-empty">
             <Avatar
               name={tenNguoiKia}
@@ -302,12 +363,38 @@ function Thread({
                       )}
                     </div>
                   </div>
-                  {lastMine?.id === m.id && (
+                  {lastMine?.id === m.id && outbox.length === 0 && (
                     <div className="chat-status">{m.daXem ? "Đã xem" : "Đã gửi"}</div>
                   )}
                 </div>
               );
             })}
+            {outbox.map((o, i) => (
+              <div
+                key={`out-${o.key}`}
+                className="chat-row-wrap"
+              >
+                <div className={`chat-row mine ${i > 0 || lastMine?.id === merged[merged.length - 1]?.id ? "is-joined" : ""}`}>
+                  <div className={`bubble mine ${o.failed ? "is-failed" : "is-pending"}`}>
+                    <p>{o.noiDung}</p>
+                  </div>
+                </div>
+                {o.failed ? (
+                  <div className="chat-status">
+                    Gửi thất bại ·{" "}
+                    <button
+                      type="button"
+                      className="chat-retry"
+                      onClick={() => retry(o.key)}
+                    >
+                      Thử lại
+                    </button>
+                  </div>
+                ) : (
+                  i === outbox.length - 1 && <div className="chat-status">Đang gửi…</div>
+                )}
+              </div>
+            ))}
             <div ref={bottomRef} />
           </>
         )}
@@ -328,7 +415,7 @@ function Thread({
         />
         <button
           className="btn"
-          disabled={sending || !text.trim()}
+          disabled={!text.trim()}
           aria-label="Gửi tin nhắn"
         >
           <Icon
@@ -351,8 +438,16 @@ export default function ChatPage() {
   const { data, loading, error, reload } = useFetch(() => tinNhanApi.hoiThoai(), [activeId]);
   const [query, setQuery] = useState("");
 
+  // Gộp nhiều lần làm mới liên tiếp (sự kiện realtime, vừa gửi, vừa xem) thành một request.
+  const reloadTimer = useRef<number | undefined>(undefined);
+  const reloadSoon = useCallback(() => {
+    window.clearTimeout(reloadTimer.current);
+    reloadTimer.current = window.setTimeout(reload, 250);
+  }, [reload]);
+  useEffect(() => () => window.clearTimeout(reloadTimer.current), []);
+
   // Realtime: có tin mới hoặc tin được xem ở bất kỳ hội thoại nào -> cập nhật danh sách.
-  useEffect(() => subscribe((e) => e.loai !== "KET_NOI" && reload()), [subscribe, reload]);
+  useEffect(() => subscribe((e) => e.loai !== "KET_NOI" && reloadSoon()), [subscribe, reloadSoon]);
 
   // Dự phòng khi mất realtime: làm mới danh sách định kỳ.
   useEffect(() => {
@@ -467,7 +562,7 @@ export default function ChatPage() {
             idNguoiKia={active?.idNguoiDungKia ?? pending!.idNguoiKia}
             tenNguoiKia={active?.tenNguoiDungKia ?? pending!.tenNguoiKia}
             anhNguoiKia={active?.anhNguoiDungKia ?? pending?.anhNguoiKia ?? null}
-            onActivity={reload}
+            onActivity={reloadSoon}
           />
         ) : activeId && loading && !data ? (
           <div className="chat-empty">

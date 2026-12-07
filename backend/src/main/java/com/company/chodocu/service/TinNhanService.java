@@ -71,6 +71,20 @@ public class TinNhanService {
         return PagedResponse.of(result, this::toDto, safePage, safeSize);
     }
 
+    /** Đánh dấu đã xem các tin của người kia trong hội thoại (gọi khi đang mở hội thoại và có tin mới tới). */
+    @Transactional
+    public void danhDauDaXem(int userId, Integer idHoiThoai) {
+        HoiThoai conversation = conversations.findById(idHoiThoai)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy hội thoại."));
+        boolean is1 = conversation.getIdNguoiDung1().getId().equals(userId);
+        if (!is1 && !conversation.getIdNguoiDung2().getId().equals(userId))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bạn không có quyền xem hội thoại này.");
+        if (messages.markReadByOtherParticipant(idHoiThoai, userId) > 0) {
+            Integer otherId = is1 ? conversation.getIdNguoiDung2().getId() : conversation.getIdNguoiDung1().getId();
+            events.publishEvent(new SuKienTinNhan(SuKienTinNhan.Loai.DA_XEM, idHoiThoai, userId, otherId));
+        }
+    }
+
     @Transactional
     public TinNhanResponse gui(int senderId, GuiTinNhanRequest request) {
         if (senderId == request.idNguoiNhan())
@@ -97,8 +111,9 @@ public class TinNhanService {
         conversation.setTinNhanCuoi(saved.getNgayTao());
 
         thongBaoService.tao(recipient, "Bạn có tin nhắn mới", noiDung);
-        events.publishEvent(new SuKienTinNhan(SuKienTinNhan.Loai.TIN_MOI, conversation.getId(), senderId, recipient.getId()));
-        return toDto(saved);
+        TinNhanResponse dto = toDto(saved);
+        events.publishEvent(new SuKienTinNhan(SuKienTinNhan.Loai.TIN_MOI, conversation.getId(), senderId, recipient.getId(), dto));
+        return dto;
     }
 
     private TinNhanResponse toDto(TinNhan x) {

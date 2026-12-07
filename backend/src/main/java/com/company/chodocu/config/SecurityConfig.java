@@ -39,7 +39,7 @@ public class SecurityConfig {
             .requestMatchers("/api/auth/**", "/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**",
                 "/actuator/health", "/api/thanh-toan/callback/**")
             .permitAll()
-            .requestMatchers(HttpMethod.GET, "/api/dia-chi/**", "/api/danh-muc", "/api/banner", "/api/dich-vu",
+            .requestMatchers(HttpMethod.GET, "/api/dia-chi/**", "/api/danh-muc", "/api/danh-muc/*/thuoc-tinh", "/api/banner", "/api/dich-vu",
                 "/api/bai-dang/**", "/api/tim-kiem/pho-bien")
             .permitAll()
             .anyRequest().authenticated())

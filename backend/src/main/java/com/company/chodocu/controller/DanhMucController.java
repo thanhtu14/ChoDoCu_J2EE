@@ -17,7 +17,18 @@ import java.util.List;
 public class DanhMucController {
     private final DanhMucService service;
 
-    public DanhMucController(DanhMucService service) { this.service = service; }
+    private final com.company.chodocu.service.ThuocTinhService thuocTinhs;
+
+    public DanhMucController(DanhMucService service, com.company.chodocu.service.ThuocTinhService thuocTinhs) {
+        this.service = service;
+        this.thuocTinhs = thuocTinhs;
+    }
+
+    /** Thuộc tính sản phẩm của danh mục (gồm thuộc tính chung và của danh mục cha) cho form đăng tin. */
+    @GetMapping("/{id}/thuoc-tinh")
+    public List<com.company.chodocu.dto.danhmuc.ThuocTinhDto> thuocTinh(@PathVariable Integer id) {
+        return thuocTinhs.dtoTheoDanhMuc(id);
+    }
 
     @GetMapping
     public List<DanhMucDto> getCay() {

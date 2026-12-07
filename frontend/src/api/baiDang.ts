@@ -34,6 +34,8 @@ export const baiDangApi = {
   cuaToi: (page = 1, pageSize = 100) =>
     client.get<PagedResult<BaiDang>>("/bai-dang/cua-toi", { params: { page, pageSize } }).then((r) => r.data),
   /** Ẩn tin khỏi trang công khai / hiện lại. */
+  /** Đẩy tin đã duyệt của mình lên đầu, trừ 1 lượt đẩy. */
+  dayTin: (id: number) => client.put(`/bai-dang/${id}/day-tin`).then(() => undefined),
   an: (id: number) => client.put(`/bai-dang/${id}/an`).then(() => undefined),
   hien: (id: number) => client.put(`/bai-dang/${id}/hien`).then(() => undefined),
   tuChoi: (id: number) => client.put(`/bai-dang/${id}/tu-choi`).then(() => undefined),

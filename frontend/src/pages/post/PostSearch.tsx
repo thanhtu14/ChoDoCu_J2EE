@@ -157,6 +157,21 @@ export default function PostSearch() {
     update({ giaTu: tu ? String(tu) : undefined, giaDen: den ? String(den) : undefined });
   };
 
+  // Nhập khoảng giá xong (ngừng gõ ~0,7s) thì tự áp dụng, không cần bấm nút.
+  // Khi "Từ" lớn hơn "Đến" thì chờ người dùng sửa xong; nhấn Enter sẽ tự đổi chỗ hai giá trị.
+  useEffect(() => {
+    const tu = parseMoney(minInput);
+    const den = parseMoney(maxInput);
+    if (tu === giaTu && den === giaDen) return;
+    if (tu && den && tu > den) return;
+    const timer = setTimeout(
+      () => update({ giaTu: tu ? String(tu) : undefined, giaDen: den ? String(den) : undefined }),
+      700,
+    );
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [minInput, maxInput]);
+
   const removeHistory = async (keyword?: string) => {
     try {
       await timKiemApi.xoaLichSu(keyword);
@@ -372,35 +387,8 @@ export default function PostSearch() {
                 value={maxInput}
                 onChange={(e) => setMaxInput(e.target.value)}
               />
-              <button className="btn btn-ghost btn-sm">Áp dụng</button>
             </form>
           </div>
-
-          <div className="field">
-            <span className="label">Thời gian đăng</span>
-            <div className="history">
-              {TIME_PRESETS.map((t) => (
-                <button
-                  key={t.label}
-                  type="button"
-                  className={`chip ${trongNgay === t.days ? "is-on" : ""}`}
-                  aria-pressed={trongNgay === t.days}
-                  onClick={() => update({ trong: t.days ? String(t.days) : undefined })}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={coThuongLuong}
-              onChange={(e) => update({ thuongLuong: e.target.checked ? "1" : undefined })}
-            />
-            Chỉ tin có thể thương lượng giá
-          </label>
 
           {activeFilters.length > 0 && (
             <button

@@ -41,6 +41,10 @@ export interface HoSoNguoiDung {
   gioiThieu?: string | null;
   soDienThoaiDaXacThuc?: boolean;
   cccdDaMa?: string | null; // đã che bớt, ví dụ 079095******
+  /** Số lượt đăng tin còn lại (mỗi tin đăng trừ 1 lượt; mua gói dịch vụ để cộng thêm). */
+  luotDang?: number;
+  /** Số lượt đẩy tin còn lại. */
+  luotDay?: number;
 }
 export type CapNhatHoSoRequest = Pick<HoSoNguoiDung, "hoTen" | "soDienThoai" | "ngaySinh"> &
   Partial<Pick<HoSoNguoiDung, "gioiTinh" | "tenGianHang" | "idThanhPho" | "idPhuongXa" | "diaChiChiTiet" | "gioiThieu">>;
@@ -122,6 +126,18 @@ export interface TaoBaiDangRequest {
   diaChi: string;
   diaChiChiTiet: string;
   urlAnhs: string[];
+  /** Giá trị các thuộc tính sản phẩm theo danh mục (BE kiểm tra bắt buộc / kiểu / lựa chọn). */
+  thuocTinhs: { idThuocTinh: number; giaTri: string }[];
+}
+/** Thuộc tính sản phẩm của danh mục (BE: GET /api/danh-muc/{id}/thuoc-tinh). */
+export interface ThuocTinhSanPham {
+  id: number;
+  tenThuocTinh: string;
+  kieuDuLieu: "Text" | "Number" | "Select" | "Boolean";
+  luaChon: string[];
+  batBuoc: boolean;
+  thuTu: number;
+  idThuocTinhCha: number | null;
 }
 /** Kiểu sắp xếp kết quả tìm kiếm (BE: GET /api/bai-dang?sapXep=...). "phuHop" chỉ có tác dụng khi có từ khoá. */
 export type SapXepBaiDang = "uuTien" | "phuHop" | "moiNhat" | "cuNhat" | "giaTang" | "giaGiam" | "xemNhieu";

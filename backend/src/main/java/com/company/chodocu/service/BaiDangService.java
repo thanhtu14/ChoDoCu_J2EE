@@ -46,11 +46,27 @@ public class BaiDangService {
     private final BaiDangRepository repository;
     private final DanhMucRepository danhMucs;
     private final TimKiemService timKiemService;
+    private final ThongBaoService thongBaos;
 
-    public BaiDangService(BaiDangRepository repository, DanhMucRepository danhMucs, TimKiemService timKiemService) {
+    public BaiDangService(BaiDangRepository repository, DanhMucRepository danhMucs, TimKiemService timKiemService,
+                          ThongBaoService thongBaos) {
         this.repository = repository;
         this.danhMucs = danhMucs;
         this.timKiemService = timKiemService;
+        this.thongBaos = thongBaos;
+    }
+
+    /**
+     * Đổi trạng thái bài đăng; nếu bài vừa được duyệt (từ Chờ duyệt / Từ chối sang Đã duyệt)
+     * thì gửi thông báo cho người đăng. Hiện lại tin đã ẩn không tính là duyệt.
+     */
+    private void doiTrangThai(BaiDang post, TrangThaiBaiDang moi) {
+        TrangThaiBaiDang cu = post.getTrangThai();
+        post.setTrangThai(moi);
+        if (moi == TrangThaiBaiDang.DA_DUYET && (cu == TrangThaiBaiDang.CHO_DUYET || cu == TrangThaiBaiDang.TU_CHOI)) {
+            thongBaos.tao(post.getNguoiDang(), "Tin đăng đã được duyệt",
+                    "Tin \"" + post.getTieuDe() + "\" (mã " + post.getMaTin() + ") đã được duyệt và đang hiển thị trên Chợ Đồ Cũ.");
+        }
     }
 
     /** Trả về trang bài đăng quản trị theo các bộ lọc hiện có trên màn hình. */
@@ -89,7 +105,7 @@ public class BaiDangService {
     @Transactional
     public AdminPostItem capNhatTrangThaiQuanTri(Integer id, String trangThaiMoi) {
         BaiDang post = layBaiDang(id);
-        post.setTrangThai(parseTrangThai(trangThaiMoi));
+        doiTrangThai(post, parseTrangThai(trangThaiMoi));
         return toAdminDto(post);
     }
 
@@ -103,7 +119,7 @@ public class BaiDangService {
         int updated = 0;
         for (BaiDang post : repository.findAllById(safeIds)) {
             if (post.getTrangThai() == TrangThaiBaiDang.CHO_DUYET) {
-                post.setTrangThai(status);
+                doiTrangThai(post, status);
                 updated++;
             }
         }
@@ -115,7 +131,7 @@ public class BaiDangService {
     public void thaoTacQuanTri(Integer id, String thaoTac) {
         BaiDang post = layBaiDang(id);
         switch (thaoTac) {
-            case "duyet" -> post.setTrangThai(TrangThaiBaiDang.DA_DUYET);
+            case "duyet" -> doiTrangThai(post, TrangThaiBaiDang.DA_DUYET);
             case "tu-choi" -> post.setTrangThai(TrangThaiBaiDang.TU_CHOI);
             case "an" -> {
                 if (post.getTrangThai() != TrangThaiBaiDang.DA_DUYET)
@@ -235,7 +251,9 @@ public class BaiDangService {
     @Transactional(readOnly = true)
     public List<BaiDangResponse> noiBat(int soLuong) {
         int limit = Math.min(Math.max(soLuong, 1), 50);
-        return repository.findAll(BaiDangSpecs.congKhai(), PageRequest.of(0, limit,
+        // Chỉ lấy tin đang được đẩy (đã bấm "Đẩy tin" hoặc có gói ưu tiên), tin đẩy gần nhất đứng đầu.
+        Specification<BaiDang> dangDay = (root, query, cb) -> cb.isNotNull(root.get("uuTien"));
+        return repository.findAll(BaiDangSpecs.congKhai().and(dangDay), PageRequest.of(0, limit,
                         Sort.by(Sort.Direction.DESC, "uuTien").and(Sort.by(Sort.Direction.DESC, "ngayDang"))))
                 .getContent().stream().map(this::toDto).toList();
     }
@@ -278,7 +296,7 @@ public class BaiDangService {
         return PagedResponse.of(result, this::toDto, safePage, safeSize);
     }
 
-    private BaiDangResponse toDto(BaiDang post) {
+    BaiDangResponse toDto(BaiDang post) {
         return new BaiDangResponse(post.getId(), post.getTieuDe(), post.getNoiDung(), post.getSanPham().getTenSanPham(),
                 post.getSanPham().getGiaTien(), post.getDiaChi(), post.getDiaChiChiTiet(), post.getNgayDang(),
                 post.getTrangThai().getMa(), post.getNguoiDang().getId(),

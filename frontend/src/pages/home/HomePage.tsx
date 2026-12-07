@@ -1,7 +1,6 @@
 import { Link } from "react-router-dom";
 import { baiDangApi } from "../../api/baiDang";
 import { danhMucApi } from "../../api/danhMuc";
-import { DUNG_DU_LIEU_MAU, TIN_DAY_MAU } from "../../data/tinDayMau";
 import { ErrorBox, Spinner } from "../../components/common/State";
 import CategoryGrid from "../../components/home/CategoryGrid";
 import HeroBanner from "../../components/home/HeroBanner";
@@ -17,14 +16,8 @@ export default function HomePage() {
   const categories = useFetch(() => danhMucApi.cay(), []);
   const latest = useFetch(() => baiDangApi.tim({ page: 1, pageSize: 1 }), []);
   const recent = useFetch(() => baiDangApi.tim({ page: 1, pageSize: 6 }), []);
-  // Tin đang đẩy: dùng dữ liệu mẫu khi BE chưa có endpoint (data/tinDayMau.ts); nếu API lỗi hoặc rỗng thì ẩn khối.
-  const boosted = useFetch(
-    () =>
-      DUNG_DU_LIEU_MAU
-        ? Promise.resolve(TIN_DAY_MAU)
-        : baiDangApi.noiBat(12).catch(() => []),
-    [],
-  );
+  // Tin đang được đẩy (BE: GET /api/bai-dang/noi-bat); API lỗi hoặc rỗng thì ẩn khối.
+  const boosted = useFetch(() => baiDangApi.noiBat(20).catch(() => []), []);
   const tree = categories.data ?? [];
 
   return (

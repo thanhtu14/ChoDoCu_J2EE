@@ -19,7 +19,7 @@ function NavItem({ to, icon, label, badge = 0, className = "" }: ItemProps) {
       title={label}
       aria-label={badge > 0 ? `${label}, ${badge} chưa đọc` : label}
       className={({ isActive }) =>
-        `header-nav-item relative items-center gap-space-2xs px-space-md py-space-sm rounded-lg no-underline hover:no-underline transition-colors font-button-text text-button-text ${
+        `header-nav-item site-nav-item relative items-center gap-space-2xs px-space-md py-space-sm rounded-lg no-underline hover:no-underline transition-colors font-button-text text-button-text ${
           isActive
             ? "bg-surface-container text-primary font-bold"
             : "text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface"

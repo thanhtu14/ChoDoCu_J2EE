@@ -22,9 +22,28 @@ import java.time.LocalDate;
 public class BaiDangController {
     public record BulkPostStatusRequest(List<Integer> ids, String trangThaiMoi) {}
     private final BaiDangService service;
+    private final com.company.chodocu.service.DangTinService dangTin;
 
-    public BaiDangController(BaiDangService service) {
+    public BaiDangController(BaiDangService service, com.company.chodocu.service.DangTinService dangTin) {
         this.service = service;
+        this.dangTin = dangTin;
+    }
+
+    /** Người đăng đẩy tin đã duyệt của mình lên đầu (trừ 1 lượt đẩy). */
+    @PutMapping("/{id}/day-tin")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAuthority('" + AppPermissions.BAI_DANG_TAO + "')")
+    public void dayTin(@AuthenticationPrincipal String subject, @PathVariable Integer id) {
+        dangTin.dayTin(userId(subject), id);
+    }
+
+    /** Người dùng đăng tin mới (kèm giá trị thuộc tính sản phẩm theo danh mục); tin ở trạng thái chờ duyệt. */
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('" + AppPermissions.BAI_DANG_TAO + "')")
+    public BaiDangResponse tao(@AuthenticationPrincipal String subject,
+                               @jakarta.validation.Valid @RequestBody com.company.chodocu.dto.baidang.TaoBaiDangRequest request) {
+        return dangTin.tao(userId(subject), request);
     }
 
     /** Dashboard bài đăng: KPI theo khoảng ngày được chọn và danh sách bài mới nhất. */

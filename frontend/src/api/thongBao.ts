@@ -6,4 +6,6 @@ export const thongBaoApi = {
     client.get<PagedResult<ThongBao>>("/thong-bao", { params: { page, pageSize } }).then((r) => r.data),
   demChuaDoc: () => client.get<{ soLuong: number }>("/thong-bao/dem-chua-doc").then((r) => r.data.soLuong),
   daDoc: (id: number) => client.put(`/thong-bao/${id}/da-doc`).then(() => undefined),
+  /** Đánh dấu toàn bộ thông báo của người dùng là đã đọc. */
+  daDocTatCa: () => client.put("/thong-bao/da-doc-tat-ca").then(() => undefined),
 };

@@ -11,7 +11,14 @@ type ApiHoiThoai = {
   anhNguoiDungKia?: string | null;
   tinNhanCuoi?: { noiDung?: string; ngayTao?: string; ngayGui?: string; idNguoiGui?: number; daXem?: boolean; daDoc?: boolean } | string | null;
 };
-type ApiTinNhan = Omit<TinNhan, "daXem" | "ngayTao"> & { daXem?: boolean; daDoc?: boolean; ngayTao?: string; ngayGui?: string };
+export type ApiTinNhan = Omit<TinNhan, "daXem" | "ngayTao"> & { daXem?: boolean; daDoc?: boolean; ngayTao?: string; ngayGui?: string };
+
+/** Chuẩn hoá tin nhắn BE (daDoc/ngayGui) về kiểu TinNhan của FE. Dùng cho cả API và sự kiện realtime. */
+export const chuanHoaTinNhan = (m: ApiTinNhan): TinNhan => ({
+  ...m,
+  daXem: m.daXem ?? m.daDoc ?? false,
+  ngayTao: m.ngayTao ?? m.ngayGui ?? "",
+});
 
 export const tinNhanApi = {
   hoiThoai: () => client.get<ApiHoiThoai[]>("/tin-nhan/hoi-thoai").then((r) => r.data.map((h): HoiThoai => {
@@ -31,9 +38,11 @@ export const tinNhanApi = {
   tinNhan: (idHoiThoai: number, page = 1, pageSize = 30) =>
     client
       .get<PagedResult<ApiTinNhan>>(`/tin-nhan/hoi-thoai/${idHoiThoai}`, { params: { page, pageSize } })
-      .then((r) => ({ ...r.data, items: r.data.items.map((m): TinNhan => ({ ...m, daXem: m.daXem ?? m.daDoc ?? false, ngayTao: m.ngayTao ?? m.ngayGui ?? "" })) })),
+      .then((r) => ({ ...r.data, items: r.data.items.map(chuanHoaTinNhan) })),
+  /** Đánh dấu đã xem tin của người kia trong hội thoại đang mở. */
+  daXem: (idHoiThoai: number) => client.put(`/tin-nhan/hoi-thoai/${idHoiThoai}/da-xem`).then(() => undefined),
   /** Tổng số tin nhắn chưa đọc của người dùng hiện tại. */
   demChuaDoc: () => client.get<{ soLuong: number }>("/tin-nhan/chua-doc").then((r) => r.data.soLuong),
   gui: (idNguoiNhan: number, noiDung: string) =>
-    client.post<TinNhan>("/tin-nhan", { idNguoiNhan, noiDung }).then((r) => r.data),
+    client.post<ApiTinNhan>("/tin-nhan", { idNguoiNhan, noiDung }).then((r) => chuanHoaTinNhan(r.data)),
 };

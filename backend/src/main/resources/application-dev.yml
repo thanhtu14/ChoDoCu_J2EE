@@ -1,6 +1,6 @@
 spring:
   datasource:
-    url: jdbc:sqlserver://localhost:1434;databaseName=ChoDoCu;encrypt=true;trustServerCertificate=true;sendStringParametersAsUnicode=true
+    url: jdbc:sqlserver://localhost:1436;databaseName=ChoDoCu;encrypt=false;trustServerCertificate=true;sendStringParametersAsUnicode=true
     username: sa
     password: "ChoDoCuJ2EE@"
     driver-class-name: com.microsoft.sqlserver.jdbc.SQLServerDriver
@@ -39,7 +39,8 @@ app:
     admin-email: ${SEED_ADMIN_EMAIL:}
     admin-password: ${SEED_ADMIN_PASSWORD:}
   google:
-    client-id: ${GOOGLE_CLIENT_ID:}
+    # Client ID là thông tin công khai (không phải secret); có thể ghi đè bằng biến môi trường GOOGLE_CLIENT_ID.
+    client-id: ${GOOGLE_CLIENT_ID:206482177775-i35uln27pb5v1ov8bgaaifqmf9ft3v4t.apps.googleusercontent.com}
   mail:
     from: ${MAIL_FROM:no-reply@chodocu.local}
     reset-url: ${PASSWORD_RESET_URL:http://localhost:5173/quen-mat-khau}

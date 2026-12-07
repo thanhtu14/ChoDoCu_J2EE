@@ -40,7 +40,7 @@ export default function Logo() {
           Chợ Đồ Cũ
         </span>
         <span className="hidden sm:block font-caption text-caption text-on-surface-variant leading-tight">
-          Mua bán tin cậy, tiện lợi
+          Mua bán đồ cũ tin cậy
         </span>
       </span>
     </Link>

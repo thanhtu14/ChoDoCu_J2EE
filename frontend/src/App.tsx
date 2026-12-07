@@ -132,24 +132,15 @@ export default function App() {
               <Route path="ho-so" element={<ProfilePage />} />
               <Route path="giao-dich-thanh-toan" element={<AdminTransactions />} />
               <Route path="goi-dich-vu" element={<AdminServices />} />
-              <Route path="vai-tro" element={<AdminRoles />} />
               <Route
                 path="duyet-bai"
                 element={<AdminPosts />}
               />
+              <Route path="bao-cao" element={<AdminReports />} />
+              <Route path="danh-muc" element={<AdminCategories />} />
+              <Route path="banner" element={<AdminBanners />} />
               <Route element={<ProtectedRoute roles={["Admin"]} />}>
-                <Route
-                  path="bao-cao"
-                  element={<AdminReports />}
-                />
-                <Route
-                  path="danh-muc"
-                  element={<AdminCategories />}
-                />
-                <Route
-                  path="banner"
-                  element={<AdminBanners />}
-                />
+                <Route path="vai-tro" element={<AdminRoles />} />
               </Route>
             </Route>
           </Route>

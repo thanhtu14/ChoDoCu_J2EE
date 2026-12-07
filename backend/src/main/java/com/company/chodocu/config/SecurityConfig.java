@@ -42,6 +42,7 @@ public class SecurityConfig {
             .requestMatchers(HttpMethod.GET, "/api/dia-chi/**", "/api/danh-muc", "/api/danh-muc/*/thuoc-tinh", "/api/banner", "/api/dich-vu",
                 "/api/bai-dang/**", "/api/tim-kiem/pho-bien")
             .permitAll()
+            .requestMatchers(HttpMethod.GET, "/api/banner/files/**").permitAll()
             .anyRequest().authenticated())
         .exceptionHandling(e -> e
             .authenticationEntryPoint((request, response, exception) -> errors.write(request, response,

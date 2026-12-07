@@ -1,5 +1,7 @@
 .m2repo/
 backend/target/
+backend/uploads/banners/*
+!backend/uploads/banners/.gitkeep
 backend/src/main/resources/application-dev.yml
 /.env
 frontend/.env

@@ -5,6 +5,8 @@ import com.company.chodocu.dto.dichvu.DichVuResponse;
 import com.company.chodocu.entity.DichVu;
 import com.company.chodocu.repository.DichVuRepository;
 import com.company.chodocu.repository.ThanhToanRepository;
+import com.company.chodocu.repository.NguoiDungRepository;
+import com.company.chodocu.dto.dichvu.ThongKeDoanhThuResponse;
 import com.company.chodocu.enums.TrangThaiThanhToan;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -14,15 +16,130 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.HashMap;
 
 @Service
 public class DichVuService {
     private final DichVuRepository repository;
     private final ThanhToanRepository thanhToanRepository;
+    private final NguoiDungRepository nguoiDungRepository;
 
-    public DichVuService(DichVuRepository repository, ThanhToanRepository thanhToanRepository) {
+    public DichVuService(DichVuRepository repository, ThanhToanRepository thanhToanRepository,
+            NguoiDungRepository nguoiDungRepository) {
         this.repository = repository;
         this.thanhToanRepository = thanhToanRepository;
+        this.nguoiDungRepository = nguoiDungRepository;
+    }
+
+    @Transactional(readOnly = true)
+    public ThongKeDoanhThuResponse.SoSanhDoanhThu doanhThuNam(int nam) {
+        BigDecimal current = (BigDecimal) doanhThuTrongKhoang(LocalDate.of(nam, 1, 1), LocalDate.of(nam + 1, 1, 1))[0];
+        BigDecimal previous = (BigDecimal) doanhThuTrongKhoang(LocalDate.of(nam - 1, 1, 1), LocalDate.of(nam, 1, 1))[0];
+        return new ThongKeDoanhThuResponse.SoSanhDoanhThu(current, previous, phanTramThayDoi(current, previous));
+    }
+
+    @Transactional(readOnly = true)
+    public ThongKeDoanhThuResponse.SoSanhDoanhThu doanhThuThang(YearMonth thang) {
+        BigDecimal current = (BigDecimal) doanhThuTrongKhoang(thang.atDay(1), thang.plusMonths(1).atDay(1))[0];
+        YearMonth previousYear = thang.minusYears(1);
+        BigDecimal previous = (BigDecimal) doanhThuTrongKhoang(previousYear.atDay(1), previousYear.plusMonths(1).atDay(1))[0];
+        return new ThongKeDoanhThuResponse.SoSanhDoanhThu(current, previous, phanTramThayDoi(current, previous));
+    }
+
+    @Transactional(readOnly = true)
+    public ThongKeDoanhThuResponse.SoSanhGiaTriDon giaTriDonTrungBinh(YearMonth thang) {
+        Object[] current = doanhThuTrongKhoang(thang.atDay(1), thang.plusMonths(1).atDay(1));
+        YearMonth previousMonth = thang.minusYears(1);
+        Object[] previous = doanhThuTrongKhoang(previousMonth.atDay(1), previousMonth.plusMonths(1).atDay(1));
+        BigDecimal currentAverage = trungBinh((BigDecimal) current[0], (Long) current[1]);
+        BigDecimal previousAverage = trungBinh((BigDecimal) previous[0], (Long) previous[1]);
+        return new ThongKeDoanhThuResponse.SoSanhGiaTriDon(currentAverage, previousAverage,
+                phanTramThayDoi(currentAverage, previousAverage), (Long) current[1], (Long) previous[1]);
+    }
+
+    @Transactional(readOnly = true)
+    public ThongKeDoanhThuResponse.NguoiDungDangKy nguoiDungDangKyGoi() {
+        long buyers = thanhToanRepository.countDistinctServiceBuyers(TrangThaiThanhToan.THANH_CONG);
+        long allUsers = nguoiDungRepository.count();
+        double percent = allUsers == 0 ? 0 : BigDecimal.valueOf(buyers).multiply(BigDecimal.valueOf(100))
+                .divide(BigDecimal.valueOf(allUsers), 1, RoundingMode.HALF_UP).doubleValue();
+        return new ThongKeDoanhThuResponse.NguoiDungDangKy(buyers, allUsers, percent);
+    }
+
+    @Transactional(readOnly = true)
+    public ThongKeDoanhThuResponse.BangDoanhThu bangDoanhThu(int nam, Integer serviceId) {
+        LocalDate yearStart = LocalDate.of(nam, 1, 1);
+        LocalDate yearEnd = yearStart.plusYears(1);
+        // Lấy thêm tháng 12 năm trước để tính tăng trưởng cho tháng 1.
+        List<Object[]> rows = thanhToanRepository.summarizeServiceRevenueByMonth(TrangThaiThanhToan.THANH_CONG,
+                yearStart.minusMonths(1).atStartOfDay(), yearEnd.atStartOfDay(), serviceId);
+        Map<YearMonth, MonthlyServiceTotals> monthlyTotals = new HashMap<>();
+        for (Object[] row : rows) {
+            YearMonth key = YearMonth.of(((Number) row[0]).intValue(), ((Number) row[1]).intValue());
+            MonthlyServiceTotals totals = monthlyTotals.computeIfAbsent(key, ignored -> new MonthlyServiceTotals());
+            totals.revenue = totals.revenue.add(toBigDecimal(row[4]));
+            totals.purchases += ((Number) row[5]).longValue();
+            long planPurchases = ((Number) row[5]).longValue();
+            if (planPurchases > totals.bestSellerPurchases) {
+                totals.bestSellerPurchases = planPurchases;
+                totals.bestSeller = (String) row[3];
+            }
+        }
+        BigDecimal annualRevenue = BigDecimal.ZERO;
+        long annualPurchases = 0;
+        for (int month = 1; month <= 12; month++) {
+            MonthlyServiceTotals totals = monthlyTotals.get(YearMonth.of(nam, month));
+            if (totals != null) {
+                annualRevenue = annualRevenue.add(totals.revenue);
+                annualPurchases += totals.purchases;
+            }
+        }
+        List<ThongKeDoanhThuResponse.DongDoanhThuThang> result = new ArrayList<>();
+        for (int month = 1; month <= 12; month++) {
+            YearMonth key = YearMonth.of(nam, month);
+            MonthlyServiceTotals current = monthlyTotals.getOrDefault(key, new MonthlyServiceTotals());
+            MonthlyServiceTotals previous = monthlyTotals.getOrDefault(key.minusMonths(1), new MonthlyServiceTotals());
+            double share = annualRevenue.signum() == 0 ? 0 : current.revenue.multiply(BigDecimal.valueOf(100))
+                    .divide(annualRevenue, 1, RoundingMode.HALF_UP).doubleValue();
+            result.add(new ThongKeDoanhThuResponse.DongDoanhThuThang(nam, month, current.revenue,
+                    current.purchases, current.bestSeller == null ? "Chưa có dữ liệu" : current.bestSeller,
+                    phanTramThayDoi(current.revenue, previous.revenue), share));
+        }
+        return new ThongKeDoanhThuResponse.BangDoanhThu(nam, result, annualRevenue, annualPurchases);
+    }
+
+    private Object[] doanhThuTrongKhoang(LocalDate from, LocalDate to) {
+        Object[] row = thanhToanRepository.summarizeServiceRevenueBetween(TrangThaiThanhToan.THANH_CONG,
+                from.atStartOfDay(), to.atStartOfDay(), null).get(0);
+        return new Object[] { toBigDecimal(row[0]), ((Number) row[1]).longValue() };
+    }
+
+    private BigDecimal trungBinh(BigDecimal revenue, long purchases) {
+        return purchases == 0 ? BigDecimal.ZERO : revenue.divide(BigDecimal.valueOf(purchases), 2, RoundingMode.HALF_UP);
+    }
+
+    private double phanTramThayDoi(BigDecimal current, BigDecimal previous) {
+        if (previous.signum() == 0) return current.signum() == 0 ? 0 : 100;
+        return current.subtract(previous).multiply(BigDecimal.valueOf(100))
+                .divide(previous, 1, RoundingMode.HALF_UP).doubleValue();
+    }
+
+    private BigDecimal toBigDecimal(Object value) {
+        if (value instanceof BigDecimal decimal) return decimal;
+        if (value instanceof Number number) return BigDecimal.valueOf(number.doubleValue());
+        return value == null ? BigDecimal.ZERO : new BigDecimal(value.toString());
+    }
+
+    private static class MonthlyServiceTotals {
+        private BigDecimal revenue = BigDecimal.ZERO;
+        private long purchases;
+        private String bestSeller;
+        private long bestSellerPurchases;
     }
 
     @Transactional(readOnly = true)

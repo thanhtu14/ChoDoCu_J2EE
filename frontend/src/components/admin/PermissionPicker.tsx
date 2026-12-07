@@ -75,7 +75,7 @@ export default function PermissionPicker({
                       checked={tuVaiTro || selected.includes(q.ma)}
                       onChange={() => toggle(q.ma)}
                     />
-                    <span>{q.ma}</span>
+                    <span className="flex flex-col gap-0.5"><strong className="font-medium">{q.ten ?? q.ma}</strong><small className="font-caption text-caption text-on-surface-variant">{q.moTa ?? q.ma}</small></span>
                     {tuVaiTro && (
                       <span className="shrink-0 font-caption text-caption text-on-surface-variant">
                         (từ vai trò)

@@ -2,6 +2,8 @@ package com.company.chodocu.controller;
 
 import com.company.chodocu.dto.thanhtoan.TaoThanhToanRequest;
 import com.company.chodocu.dto.thanhtoan.ThanhToanResponse;
+import com.company.chodocu.dto.thanhtoan.GiaoDichAdminResponse;
+import com.company.chodocu.dto.thanhtoan.ThongKeThanhToanAdminResponse;
 import com.company.chodocu.service.ThanhToanService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -37,6 +39,41 @@ public class ThanhToanController {
     public Object dashboardQuanTri(@RequestParam(required = false) LocalDate from,
             @RequestParam(required = false) LocalDate to) {
         return service.dashboardQuanTri(from, to);
+    }
+
+    // Trả số giao dịch thành công, doanh thu tích lũy và mức tăng doanh thu tháng; dùng ở thẻ KPI đầu trang Giao dịch & Thanh toán.
+    @GetMapping("/quan-tri/thong-ke/thanh-cong")
+    @PreAuthorize("hasRole('Admin') or hasRole('Moderator')")
+    public ThongKeThanhToanAdminResponse.ThanhCong thongKeThanhCongQuanTri() {
+        return service.thongKeThanhCongQuanTri();
+    }
+
+    // Trả số giao dịch đang chờ và tổng tiền chờ xử lý; dùng ở thẻ KPI giao dịch chờ.
+    @GetMapping("/quan-tri/thong-ke/dang-cho")
+    @PreAuthorize("hasRole('Admin') or hasRole('Moderator')")
+    public ThongKeThanhToanAdminResponse.DangCho thongKeDangChoQuanTri() {
+        return service.thongKeDangChoQuanTri();
+    }
+
+    // Trả số và tỷ lệ giao dịch thất bại; cờ hoàn tiền cho biết backend hiện chưa có dữ liệu/luồng hoàn tiền.
+    @GetMapping("/quan-tri/thong-ke/that-bai-hoan-tien")
+    @PreAuthorize("hasRole('Admin') or hasRole('Moderator')")
+    public ThongKeThanhToanAdminResponse.ThatBaiHoanTien thongKeThatBaiHoanTienQuanTri() {
+        return service.thongKeThatBaiHoanTienQuanTri();
+    }
+
+    // Trả phương thức thanh toán phổ biến nhất và tỷ trọng; dùng ở thẻ KPI cổng phổ biến.
+    @GetMapping("/quan-tri/thong-ke/cong-pho-bien")
+    @PreAuthorize("hasRole('Admin') or hasRole('Moderator')")
+    public ThongKeThanhToanAdminResponse.CongPhoBien thongKeCongPhoBienQuanTri() {
+        return service.thongKeCongPhoBienQuanTri();
+    }
+
+    // Trả toàn bộ giao dịch kèm dữ liệu người mua và gói dịch vụ; trang frontend tự tìm kiếm, lọc và phân trang danh sách.
+    @GetMapping("/quan-tri/giao-dich")
+    @PreAuthorize("hasRole('Admin') or hasRole('Moderator')")
+    public List<GiaoDichAdminResponse> danhSachQuanTri() {
+        return service.danhSachQuanTri();
     }
 
     @PostMapping("/mua-dich-vu")

@@ -8,6 +8,7 @@ import com.company.chodocu.repository.BaiDangRepository;
 import com.company.chodocu.repository.BaoCaoRepository;
 import com.company.chodocu.repository.NguoiDungRepository;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,16 +49,23 @@ public class BaoCaoService {
         int safePage = Math.max(page, 1);
         int safeSize = Math.min(Math.max(pageSize, 1), 50);
         var pageable = PageRequest.of(safePage - 1, safeSize);
-        var result = trangThai == null || trangThai.isBlank()
-                ? reports.findAllByOrderByNgayTaoDesc(pageable)
-                : reports.findAllByTrangThaiOrderByNgayTaoDesc(trangThai, pageable);
+        Page<BaoCao> result;
+        if (trangThai == null || trangThai.isBlank()) {
+            result = reports.findAllByOrderByNgayTaoDesc(pageable);
+        } else if ("ChoXuLy".equals(trangThai)) {
+            result = reports.findAllByTrangThaiOrderByNgayTaoDesc("ChoXuLy", pageable);
+        } else if ("DaXuLy".equals(trangThai)) {
+            result = reports.findAllByTrangThaiNotOrderByNgayTaoDesc("ChoXuLy", pageable);
+        } else {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Trạng thái báo cáo không hợp lệ.");
+        }
         return PagedResponse.of(result, this::toDto, safePage, safeSize);
     }
 
     @Transactional
     public void xuLy(Integer id, String trangThaiMoi) {
-        if (trangThaiMoi == null || trangThaiMoi.isBlank() || trangThaiMoi.length() > 50)
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Trạng thái mới không hợp lệ.");
+        if (!"DaXuLy".equals(trangThaiMoi))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Báo cáo chỉ có thể được chuyển sang trạng thái đã xử lý.");
         BaoCao report = reports.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy báo cáo."));
         report.setTrangThai(trangThaiMoi);
@@ -65,6 +73,7 @@ public class BaoCaoService {
 
     private BaoCaoResponse toDto(BaoCao x) {
         return new BaoCaoResponse(x.getId(), x.getBaiDang().getId(), x.getBaiDang().getTieuDe(),
-                x.getNguoiDung().getId(), x.getNguoiDung().getHoTen(), x.getNoiDung(), x.getNgayTao(), x.getTrangThai());
+                x.getNguoiDung().getId(), x.getNguoiDung().getHoTen(), x.getNoiDung(), x.getNgayTao(),
+                "ChoXuLy".equals(x.getTrangThai()) ? "ChoXuLy" : "DaXuLy");
     }
 }

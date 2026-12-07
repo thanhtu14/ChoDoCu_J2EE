@@ -1,35 +1,30 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { baiDangApi } from "../../api/baiDang";
 import { danhMucApi } from "../../api/danhMuc";
 import { diaChiApi } from "../../api/diaChi";
 import { timKiemApi } from "../../api/timKiem";
 import CategorySelect from "../../components/common/CategorySelect";
-import Icon from "../../components/common/Icon";
 import LocationFields from "../../components/common/LocationFields";
 import MaterialIcon from "../../components/common/MaterialIcon";
 import Pagination from "../../components/common/Pagination";
-import PostCard from "../../components/common/PostCard";
-import { Empty, ErrorBox, Spinner } from "../../components/common/State";
-import { useAuth } from "../../contexts/AuthContext";
-import { useToast } from "../../contexts/ToastContext";
+import SearchResultCard, { type ResultView } from "../../components/common/SearchResultCard";
+import { ErrorBox } from "../../components/common/State";
 import { useDocumentTitle } from "../../hooks/useDocumentTitle";
 import { useFetch } from "../../hooks/useFetch";
-import { useSearchSuggestions } from "../../hooks/useSearchSuggestions";
-import { getErrorMessage } from "../../utils/error";
 import { formatPrice } from "../../utils/format";
 import type { DanhMuc, SapXepBaiDang } from "../../types";
 
 const PAGE_SIZE = 12;
 
-const SORTS: { value: SapXepBaiDang; label: string; needKeyword?: boolean }[] = [
-  { value: "phuHop", label: "Phù hợp nhất", needKeyword: true },
-  { value: "uuTien", label: "Tin nổi bật" },
-  { value: "moiNhat", label: "Mới nhất" },
-  { value: "giaTang", label: "Giá thấp → cao" },
-  { value: "giaGiam", label: "Giá cao → thấp" },
-  { value: "xemNhieu", label: "Xem nhiều nhất" },
-  { value: "cuNhat", label: "Cũ nhất" },
+const SORTS: { value: SapXepBaiDang; label: string; icon: string; needKeyword?: boolean }[] = [
+  { value: "phuHop", label: "Phù hợp nhất", icon: "auto_awesome", needKeyword: true },
+  { value: "uuTien", label: "Nổi bật", icon: "local_fire_department" },
+  { value: "moiNhat", label: "Mới nhất", icon: "schedule" },
+  { value: "giaTang", label: "Giá thấp", icon: "arrow_upward" },
+  { value: "giaGiam", label: "Giá cao", icon: "arrow_downward" },
+  { value: "xemNhieu", label: "Xem nhiều", icon: "visibility" },
+  { value: "cuNhat", label: "Cũ nhất", icon: "history" },
 ];
 
 const PRICE_PRESETS: { label: string; tu?: number; den?: number }[] = [
@@ -42,9 +37,9 @@ const PRICE_PRESETS: { label: string; tu?: number; den?: number }[] = [
 
 const TIME_PRESETS: { label: string; days?: number }[] = [
   { label: "Mọi lúc" },
-  { label: "24 giờ qua", days: 1 },
-  { label: "7 ngày qua", days: 7 },
-  { label: "30 ngày qua", days: 30 },
+  { label: "24 giờ", days: 1 },
+  { label: "7 ngày", days: 7 },
+  { label: "30 ngày", days: 30 },
 ];
 
 const num = (v: string | null) => {
@@ -64,10 +59,51 @@ function findCategory(tree: DanhMuc[], id: number | undefined): DanhMuc | undefi
 
 /** "1.500.000" → 1500000; rỗng/không hợp lệ → undefined. */
 const parseMoney = (s: string) => num(s.replace(/[^\d]/g, ""));
+/** 1500000 → "1.500.000" (hiển thị trong ô nhập giá). */
+const moneyText = (n: number | undefined) => (n ? n.toLocaleString("vi-VN") : "");
+
+function FilterSection({ icon, title, children }: { icon: string; title: string; children: ReactNode }) {
+  return (
+    <section className="sf-section">
+      <h3 className="sf-title">
+        <MaterialIcon
+          name={icon}
+          size={18}
+        />
+        {title}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+const VIEW_KEY = "chodocu.searchView";
+
+function SkeletonGrid({ view }: { view: ResultView }) {
+  return (
+    <div
+      className={`rc-grid rc-grid-${view}`}
+      aria-hidden="true"
+    >
+      {Array.from({ length: view === "list" ? 4 : 8 }, (_, i) => (
+        <div
+          key={i}
+          className={`post-skel post-skel-${view}`}
+        >
+          <i className="post-skel-media" />
+          <span>
+            <i className="post-skel-short" />
+            <i />
+            <i className="post-skel-price" />
+            <i className="post-skel-short" />
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export default function PostSearch() {
-  const { user } = useAuth();
-  const toast = useToast();
   const [params, setParams] = useSearchParams();
 
   // ---- Trạng thái lấy từ URL (chia sẻ/quay lại được) ----
@@ -87,17 +123,36 @@ export default function PostSearch() {
 
   useDocumentTitle(tuKhoa ? `Tìm “${tuKhoa}”` : "Tìm kiếm");
 
-  // ---- Ô nhập ----
-  const [kw, setKw] = useState(tuKhoa);
-  useEffect(() => setKw(tuKhoa), [tuKhoa]);
+  // ---- Ô nhập giá ----
   const [minInput, setMinInput] = useState("");
   const [maxInput, setMaxInput] = useState("");
   useEffect(() => {
-    setMinInput(giaTu ? String(giaTu) : "");
-    setMaxInput(giaDen ? String(giaDen) : "");
+    setMinInput(moneyText(giaTu));
+    setMaxInput(moneyText(giaDen));
   }, [giaTu, giaDen]);
+
+  // ---- Kiểu hiển thị: lưới / danh sách (nhớ lựa chọn) ----
+  const [view, setView] = useState<ResultView>(() =>
+    localStorage.getItem(VIEW_KEY) === "list" ? "list" : "grid",
+  );
+  const changeView = (v: ResultView) => {
+    setView(v);
+    localStorage.setItem(VIEW_KEY, v);
+  };
+
+  // ---- Bộ lọc dạng ngăn kéo trên mobile ----
   const [showFilters, setShowFilters] = useState(false);
-  const suggestions = useSearchSuggestions(kw === tuKhoa ? "" : kw);
+  useEffect(() => {
+    if (!showFilters) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setShowFilters(false);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [showFilters]);
 
   // ---- Dữ liệu ----
   const tree = useFetch(() => danhMucApi.cay(), []);
@@ -105,10 +160,6 @@ export default function PostSearch() {
   const wards = useFetch(
     () => (idThanhPho ? diaChiApi.phuongXa(idThanhPho) : Promise.resolve([])),
     [idThanhPho],
-  );
-  const history = useFetch(
-    () => (user ? timKiemApi.lichSu(8) : Promise.resolve([])),
-    [user?.idNguoiDung, tuKhoa],
   );
   const popular = useFetch(() => timKiemApi.phoBien(8).catch(() => []), []);
   const result = useFetch(
@@ -137,17 +188,10 @@ export default function PostSearch() {
     setParams(next);
   };
 
-  const search = (keyword: string) => {
-    const q = keyword.trim();
-    const sort = params.get("sapXep") ?? undefined;
-    // "Phù hợp nhất" chỉ có nghĩa khi có từ khoá.
-    update({ q: q || undefined, sapXep: !q && sort === "phuHop" ? undefined : sort });
-  };
+  /** Xoá mọi bộ lọc nhưng giữ từ khoá đang tìm. */
+  const resetFilters = () => setParams(tuKhoa ? new URLSearchParams({ q: tuKhoa }) : new URLSearchParams());
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    search(kw);
-  };
+  const search = (keyword: string) => update({ q: keyword.trim() || undefined, sapXep: undefined });
 
   const applyPrice = (e?: FormEvent) => {
     e?.preventDefault();
@@ -172,15 +216,6 @@ export default function PostSearch() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [minInput, maxInput]);
 
-  const removeHistory = async (keyword?: string) => {
-    try {
-      await timKiemApi.xoaLichSu(keyword);
-      history.reload();
-    } catch (err) {
-      toast(getErrorMessage(err), "error");
-    }
-  };
-
   // ---- Hiển thị ----
   const categoryName = findCategory(tree.data ?? [], idDanhMuc)?.tenDanhMuc;
   const cityName = (cities.data ?? []).find((c) => c.id === idThanhPho)?.tenThanhPho;
@@ -193,254 +228,334 @@ export default function PostSearch() {
         : giaDen
           ? `Đến ${formatPrice(giaDen)}`
           : undefined;
-  const timeLabel = TIME_PRESETS.find((t) => t.days === trongNgay)?.label ?? (trongNgay ? `${trongNgay} ngày qua` : undefined);
+  const timeLabel = TIME_PRESETS.find((t) => t.days === trongNgay)?.label ?? (trongNgay ? `${trongNgay} ngày` : "");
 
-  const activeFilters: { key: string; label: string; clear: Record<string, undefined> }[] = [
-    tuKhoa && { key: "q", label: `“${tuKhoa}”`, clear: { q: undefined, sapXep: undefined } },
-    idDanhMuc && { key: "dm", label: categoryName ?? "Danh mục", clear: { danhMuc: undefined } },
-    idThanhPho && { key: "tp", label: cityName ?? "Thành phố", clear: { thanhPho: undefined, phuongXa: undefined } },
-    idPhuongXa && { key: "px", label: wardName ?? "Phường/xã", clear: { phuongXa: undefined } },
-    priceLabel && { key: "gia", label: priceLabel, clear: { giaTu: undefined, giaDen: undefined } },
-    trongNgay && { key: "tg", label: timeLabel ?? "", clear: { trong: undefined } },
-    coThuongLuong && { key: "tl", label: "Có thương lượng", clear: { thuongLuong: undefined } },
-  ].filter(Boolean) as { key: string; label: string; clear: Record<string, undefined> }[];
+  type ActiveFilter = { key: string; icon: string; label: string; clear: Record<string, undefined> };
+  const activeFilters = [
+    tuKhoa && { key: "q", icon: "search", label: `“${tuKhoa}”`, clear: { q: undefined, sapXep: undefined } },
+    idDanhMuc && { key: "dm", icon: "category", label: categoryName ?? "Danh mục", clear: { danhMuc: undefined } },
+    idThanhPho && {
+      key: "tp",
+      icon: "location_on",
+      label: cityName ?? "Thành phố",
+      clear: { thanhPho: undefined, phuongXa: undefined },
+    },
+    idPhuongXa && { key: "px", icon: "near_me", label: wardName ?? "Phường/xã", clear: { phuongXa: undefined } },
+    priceLabel && { key: "gia", icon: "sell", label: priceLabel, clear: { giaTu: undefined, giaDen: undefined } },
+    trongNgay && { key: "tg", icon: "schedule", label: `Đăng trong ${timeLabel}`, clear: { trong: undefined } },
+    coThuongLuong && { key: "tl", icon: "handshake", label: "Có thương lượng", clear: { thuongLuong: undefined } },
+  ].filter(Boolean) as ActiveFilter[];
   const filterCount = activeFilters.filter((f) => f.key !== "q").length;
 
-  const historyWords = useMemo(
-    () => Array.from(new Set((history.data ?? []).map((h) => h.tuKhoa))),
-    [history.data],
-  );
-  const popularWords = (popular.data ?? []).map((p) => p.tuKhoa).filter((w) => !historyWords.includes(w));
-  const kwLower = kw.trim().toLocaleLowerCase("vi");
-  const datalist = Array.from(
-    new Set([...historyWords.filter((h) => !kwLower || h.toLocaleLowerCase("vi").includes(kwLower)), ...suggestions]),
-  ).slice(0, 10);
-
+  const popularWords = (popular.data ?? []).map((p) => p.tuKhoa).filter((w) => w !== tuKhoa);
   const items = result.data?.items ?? [];
+  const total = result.data?.totalCount;
   const priceIsPreset = (p: { tu?: number; den?: number }) => p.tu === giaTu && p.den === giaDen;
+  const title = tuKhoa ? (
+    <>
+      Kết quả cho <span className="search-hero-kw">“{tuKhoa}”</span>
+    </>
+  ) : (
+    (categoryName ?? "Tất cả tin đăng")
+  );
 
   return (
     <>
-      <div className="page-head">
-        <h1>{tuKhoa ? `Kết quả cho “${tuKhoa}”` : categoryName ?? "Tất cả bài đăng"}</h1>
+      <div className="search-hero">
+        <div>
+          <h1>{title}</h1>
+          <p className="search-hero-sub">
+            {total !== undefined ? (
+              <>
+                <strong>{total.toLocaleString("vi-VN")}</strong> tin đăng
+              </>
+            ) : (
+              "Đang tìm…"
+            )}
+            <span aria-hidden="true">·</span>
+            <MaterialIcon
+              name="location_on"
+              size={16}
+            />
+            {wardName ? `${wardName}, ` : ""}
+            {cityName ?? "Toàn quốc"}
+            {categoryName && tuKhoa && (
+              <>
+                <span aria-hidden="true">·</span>
+                {categoryName}
+              </>
+            )}
+          </p>
+        </div>
       </div>
 
       <div className="search-layout">
+        <div
+          className={`sf-backdrop ${showFilters ? "is-open" : ""}`}
+          onClick={() => setShowFilters(false)}
+          aria-hidden="true"
+        />
         <aside
           id="search-filters"
-          className={`filters panel stack ${showFilters ? "is-open" : ""}`}
+          className={`sf ${showFilters ? "is-open" : ""}`}
           aria-label="Bộ lọc"
         >
-          <form
-            className="field"
-            role="search"
-            onSubmit={submit}
-          >
-            <label htmlFor="kw">Sản phẩm cần tìm</label>
-            <div className="search-input">
-              <input
-                id="kw"
-                type="search"
-                value={kw}
-                list="kw-suggest"
-                autoComplete="off"
-                onChange={(e) => setKw(e.target.value)}
-                placeholder="Ví dụ: iphone 13, xe may vision"
+          <div className="sf-head">
+            <h2>
+              <MaterialIcon
+                name="tune"
+                size={20}
               />
+              Bộ lọc
+              {filterCount > 0 && <span className="sf-badge">{filterCount}</span>}
+            </h2>
+            {filterCount > 0 && (
               <button
-                className="btn btn-sm"
-                aria-label="Tìm"
+                type="button"
+                className="link-btn"
+                onClick={resetFilters}
               >
-                <Icon
-                  name="search"
-                  size={16}
-                />
+                Đặt lại
               </button>
-            </div>
-            <datalist id="kw-suggest">
-              {datalist.map((s) => (
-                <option
-                  key={s}
-                  value={s}
-                />
-              ))}
-            </datalist>
-            <small className="hint">Gõ không dấu cũng được, ví dụ “dien thoai”.</small>
-          </form>
-
-          {historyWords.length > 0 ? (
-            <div className="field">
-              <div className="field-head">
-                <span className="label">Bạn đã tìm gần đây</span>
-                <button
-                  type="button"
-                  className="link-btn"
-                  onClick={() => void removeHistory()}
-                >
-                  Xoá tất cả
-                </button>
-              </div>
-              <div className="history">
-                {historyWords.map((h) => (
-                  <span
-                    key={h}
-                    className="chip chip-removable"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => search(h)}
-                    >
-                      {h}
-                    </button>
-                    <button
-                      type="button"
-                      className="chip-x"
-                      aria-label={`Xoá “${h}” khỏi lịch sử`}
-                      onClick={() => void removeHistory(h)}
-                    >
-                      ×
-                    </button>
-                  </span>
-                ))}
-              </div>
-            </div>
-          ) : (
-            popularWords.length > 0 && (
-              <div className="field">
-                <span className="label">Tìm kiếm phổ biến</span>
-                <div className="history">
-                  {popularWords.map((h) => (
-                    <button
-                      key={h}
-                      type="button"
-                      className="chip"
-                      onClick={() => search(h)}
-                    >
-                      {h}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )
-          )}
-
-          <div className="field">
-            <label htmlFor="dm">Danh mục</label>
-            <CategorySelect
-              id="dm"
-              allowParent
-              tree={tree.data ?? []}
-              value={idDanhMuc}
-              onChange={(id) => update({ danhMuc: id ? String(id) : undefined })}
-            />
-          </div>
-
-          <div className="field">
-            <span className="label">Khu vực</span>
-            <LocationFields
-              idThanhPho={idThanhPho}
-              idPhuongXa={idPhuongXa}
-              onChange={(v) =>
-                update({
-                  thanhPho: v.idThanhPho ? String(v.idThanhPho) : undefined,
-                  phuongXa: v.idPhuongXa ? String(v.idPhuongXa) : undefined,
-                })
-              }
-            />
-          </div>
-
-          <div className="field">
-            <span className="label">Khoảng giá</span>
-            <div className="history">
-              {PRICE_PRESETS.map((p) => (
-                <button
-                  key={p.label}
-                  type="button"
-                  className={`chip ${priceIsPreset(p) ? "is-on" : ""}`}
-                  aria-pressed={priceIsPreset(p)}
-                  onClick={() =>
-                    priceIsPreset(p)
-                      ? update({ giaTu: undefined, giaDen: undefined })
-                      : update({ giaTu: p.tu ? String(p.tu) : undefined, giaDen: p.den ? String(p.den) : undefined })
-                  }
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
-            <form
-              className="price-range"
-              onSubmit={applyPrice}
-            >
-              <input
-                inputMode="numeric"
-                aria-label="Giá từ (đồng)"
-                placeholder="Từ (đ)"
-                value={minInput}
-                onChange={(e) => setMinInput(e.target.value)}
-              />
-              <span aria-hidden="true">–</span>
-              <input
-                inputMode="numeric"
-                aria-label="Giá đến (đồng)"
-                placeholder="Đến (đ)"
-                value={maxInput}
-                onChange={(e) => setMaxInput(e.target.value)}
-              />
-            </form>
-          </div>
-
-          {activeFilters.length > 0 && (
+            )}
             <button
               type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => setParams(new URLSearchParams())}
+              className="sf-close"
+              aria-label="Đóng bộ lọc"
+              onClick={() => setShowFilters(false)}
             >
-              Xoá tất cả bộ lọc
+              <MaterialIcon name="close" />
             </button>
-          )}
+          </div>
+
+          <div className="sf-body">
+            <FilterSection
+              icon="category"
+              title="Danh mục"
+            >
+              <CategorySelect
+                id="dm"
+                allowParent
+                tree={tree.data ?? []}
+                value={idDanhMuc}
+                onChange={(id) => update({ danhMuc: id ? String(id) : undefined })}
+              />
+            </FilterSection>
+
+            <FilterSection
+              icon="location_on"
+              title="Khu vực"
+            >
+              <div className="sf-stack">
+                <LocationFields
+                  idThanhPho={idThanhPho}
+                  idPhuongXa={idPhuongXa}
+                  cityPlaceholder="Toàn quốc"
+                  onChange={(v) =>
+                    update({
+                      thanhPho: v.idThanhPho ? String(v.idThanhPho) : undefined,
+                      phuongXa: v.idPhuongXa ? String(v.idPhuongXa) : undefined,
+                    })
+                  }
+                />
+              </div>
+            </FilterSection>
+
+            <FilterSection
+              icon="sell"
+              title="Khoảng giá"
+            >
+              <div className="sf-chips">
+                {PRICE_PRESETS.map((p) => (
+                  <button
+                    key={p.label}
+                    type="button"
+                    className={`sf-chip ${priceIsPreset(p) ? "is-on" : ""}`}
+                    aria-pressed={priceIsPreset(p)}
+                    onClick={() =>
+                      priceIsPreset(p)
+                        ? update({ giaTu: undefined, giaDen: undefined })
+                        : update({
+                            giaTu: p.tu ? String(p.tu) : undefined,
+                            giaDen: p.den ? String(p.den) : undefined,
+                          })
+                    }
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+              <form
+                className="sf-price"
+                onSubmit={applyPrice}
+              >
+                <label className="sf-money">
+                  <span className="sr-only">Giá từ (đồng)</span>
+                  <input
+                    inputMode="numeric"
+                    placeholder="Tối thiểu"
+                    value={minInput}
+                    onChange={(e) => setMinInput(moneyText(parseMoney(e.target.value)))}
+                  />
+                  <em>đ</em>
+                </label>
+                <span
+                  className="sf-dash"
+                  aria-hidden="true"
+                />
+                <label className="sf-money">
+                  <span className="sr-only">Giá đến (đồng)</span>
+                  <input
+                    inputMode="numeric"
+                    placeholder="Tối đa"
+                    value={maxInput}
+                    onChange={(e) => setMaxInput(moneyText(parseMoney(e.target.value)))}
+                  />
+                  <em>đ</em>
+                </label>
+                <button
+                  type="submit"
+                  className="sr-only"
+                >
+                  Áp dụng
+                </button>
+              </form>
+            </FilterSection>
+
+            <FilterSection
+              icon="schedule"
+              title="Thời gian đăng"
+            >
+              <div
+                className="sf-segment"
+                role="radiogroup"
+                aria-label="Thời gian đăng"
+              >
+                {TIME_PRESETS.map((t) => {
+                  const on = t.days === trongNgay;
+                  return (
+                    <button
+                      key={t.label}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      className={on ? "is-on" : undefined}
+                      onClick={() => update({ trong: t.days ? String(t.days) : undefined })}
+                    >
+                      {t.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </FilterSection>
+
+            <label className="sf-switch">
+              <span>
+                <b>Giá có thể thương lượng</b>
+                <small>Chỉ hiện tin người bán cho phép trả giá</small>
+              </span>
+              <input
+                type="checkbox"
+                role="switch"
+                checked={coThuongLuong}
+                onChange={(e) => update({ thuongLuong: e.target.checked ? "1" : undefined })}
+              />
+              <i aria-hidden="true" />
+            </label>
+          </div>
+
+          <div className="sf-foot">
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={resetFilters}
+              disabled={filterCount === 0}
+            >
+              Đặt lại
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => setShowFilters(false)}
+            >
+              Xem {total !== undefined ? total.toLocaleString("vi-VN") : ""} kết quả
+            </button>
+          </div>
         </aside>
 
-        <section aria-live="polite">
+        <section
+          className="search-main"
+          aria-live="polite"
+          aria-busy={result.loading}
+        >
           <div className="search-toolbar">
             <button
               type="button"
-              className="btn btn-ghost btn-sm filters-toggle"
+              className="filters-toggle"
               aria-expanded={showFilters}
               aria-controls="search-filters"
-              onClick={() => setShowFilters((v) => !v)}
+              onClick={() => setShowFilters(true)}
             >
               <MaterialIcon
                 name="tune"
-                size={16}
-              />{" "}
-              Bộ lọc{filterCount > 0 ? ` (${filterCount})` : ""}
+                size={18}
+              />
+              Bộ lọc
+              {filterCount > 0 && <span className="sf-badge">{filterCount}</span>}
             </button>
-            <span className="search-count">
-              {result.data ? (
-                <>
-                  Tìm thấy <strong>{result.data.totalCount}</strong> tin
-                </>
-              ) : (
-                " "
-              )}
-            </span>
-            <label className="search-sort">
-              <span>Sắp xếp</span>
-              <select
-                value={sapXep}
-                onChange={(e) => update({ sapXep: e.target.value === defaultSort ? undefined : e.target.value })}
-              >
-                {SORTS.filter((s) => !s.needKeyword || tuKhoa).map((s) => (
-                  <option
+            <div
+              className="sort-tabs"
+              role="radiogroup"
+              aria-label="Sắp xếp"
+            >
+              {SORTS.filter((s) => !s.needKeyword || tuKhoa).map((s) => {
+                const on = s.value === sapXep;
+                return (
+                  <button
                     key={s.value}
-                    value={s.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    className={`sort-tab ${on ? "is-on" : ""}`}
+                    onClick={() => update({ sapXep: s.value === defaultSort ? undefined : s.value })}
                   >
+                    <MaterialIcon
+                      name={s.icon}
+                      size={16}
+                    />
                     {s.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+                  </button>
+                );
+              })}
+            </div>
+            <div
+              className="view-toggle"
+              role="radiogroup"
+              aria-label="Kiểu hiển thị"
+            >
+              {(
+                [
+                  ["grid", "grid_view", "Dạng lưới"],
+                  ["list", "view_agenda", "Dạng danh sách"],
+                ] as const
+              ).map(([v, icon, label]) => (
+                <button
+                  key={v}
+                  type="button"
+                  role="radio"
+                  aria-checked={view === v}
+                  aria-label={label}
+                  title={label}
+                  className={view === v ? "is-on" : undefined}
+                  onClick={() => changeView(v)}
+                >
+                  <MaterialIcon
+                    name={icon}
+                    size={18}
+                  />
+                </button>
+              ))}
+            </div>
           </div>
 
           {activeFilters.length > 0 && (
@@ -451,72 +566,110 @@ export default function PostSearch() {
               {activeFilters.map((f) => (
                 <span
                   key={f.key}
-                  className="chip chip-removable is-on"
+                  className="af-chip"
                 >
+                  <MaterialIcon
+                    name={f.icon}
+                    size={15}
+                  />
                   <span>{f.label}</span>
                   <button
                     type="button"
-                    className="chip-x"
                     aria-label={`Bỏ lọc ${f.label}`}
                     onClick={() => update(f.clear)}
                   >
-                    ×
+                    <MaterialIcon
+                      name="close"
+                      size={14}
+                    />
                   </button>
                 </span>
               ))}
+              {activeFilters.length > 1 && (
+                <button
+                  type="button"
+                  className="link-btn"
+                  onClick={() => setParams(new URLSearchParams())}
+                >
+                  Xoá tất cả
+                </button>
+              )}
             </div>
           )}
 
           {result.loading && !result.data ? (
-            <Spinner />
+            <SkeletonGrid view={view} />
           ) : result.error ? (
             <ErrorBox
               message={result.error}
               onRetry={result.reload}
             />
           ) : items.length === 0 ? (
-            <Empty title="Không có tin nào phù hợp">
-              <p>Thử bỏ bớt bộ lọc, dùng từ khoá ngắn hơn hoặc gõ không dấu.</p>
-              {activeFilters.length > 0 && (
+            <div className="search-empty">
+              <span className="search-empty-icon">
+                <MaterialIcon
+                  name="search_off"
+                  size={40}
+                />
+              </span>
+              <h2>Chưa tìm thấy tin phù hợp</h2>
+              <ul>
+                <li>Kiểm tra lại chính tả hoặc gõ không dấu, ví dụ “dien thoai”.</li>
+                <li>Dùng từ khoá ngắn và chung hơn, ví dụ “iphone” thay vì “iphone 13 pro max 256gb”.</li>
+                {filterCount > 0 && <li>Bỏ bớt bộ lọc khu vực, giá hoặc thời gian.</li>}
+              </ul>
+              {filterCount > 0 && (
                 <button
                   type="button"
-                  className="btn btn-sm"
-                  onClick={() => setParams(new URLSearchParams())}
+                  className="btn"
+                  onClick={resetFilters}
                 >
-                  Xoá tất cả bộ lọc
+                  <MaterialIcon
+                    name="filter_alt_off"
+                    size={18}
+                  />
+                  Bỏ tất cả bộ lọc
                 </button>
               )}
               {popularWords.length > 0 && (
-                <div className="history empty-suggest">
-                  {popularWords.slice(0, 6).map((h) => (
-                    <button
-                      key={h}
-                      type="button"
-                      className="chip"
-                      onClick={() => search(h)}
-                    >
-                      {h}
-                    </button>
-                  ))}
+                <div className="search-empty-popular">
+                  <span>Mọi người đang tìm</span>
+                  <div className="sf-chips">
+                    {popularWords.slice(0, 6).map((h) => (
+                      <button
+                        key={h}
+                        type="button"
+                        className="sf-chip"
+                        onClick={() => search(h)}
+                      >
+                        <MaterialIcon
+                          name="trending_up"
+                          size={15}
+                        />
+                        {h}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               )}
-            </Empty>
+            </div>
           ) : (
             <div className={result.loading ? "is-refreshing" : undefined}>
-              <div className="grid-posts">
+              <div className={`rc-grid rc-grid-${view}`}>
                 {items.map((p) => (
-                  <PostCard
+                  <SearchResultCard
                     key={p.id}
-                    id={p.id}
-                    tieuDe={p.tieuDe}
-                    giaTien={p.giaTien}
-                    anh={p.anhs[0]}
-                    noiTrongTin={p.tenThanhPho}
-                    ngay={p.ngayDang}
-                    dangDay={p.dangDay}
+                    post={p}
+                    keyword={tuKhoa}
+                    view={view}
                   />
                 ))}
               </div>
+              {result.data && result.data.totalPages > 1 && (
+                <p className="search-page-info">
+                  Trang {result.data.page}/{result.data.totalPages}
+                </p>
+              )}
               <Pagination
                 page={result.data!.page}
                 totalPages={result.data!.totalPages}

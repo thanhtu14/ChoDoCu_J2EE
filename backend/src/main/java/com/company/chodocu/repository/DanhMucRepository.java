@@ -6,5 +6,6 @@ import java.util.List;
 
 public interface DanhMucRepository extends JpaRepository<DanhMuc, Integer> {
     List<DanhMuc> findAllByOrderByTenDanhMucAsc();
+    List<DanhMuc> findAllByDanhMucCha_IdOrderByTenDanhMucAsc(Integer parentId);
     boolean existsByDanhMucCha_Id(Integer parentId);
 }

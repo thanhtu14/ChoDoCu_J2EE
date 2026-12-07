@@ -1,10 +1,11 @@
-import { Navigate, Outlet, useLocation } from "react-router-dom";
+import { Navigate, Outlet, useLocation, useOutletContext } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 
 /** Chặn trang cần đăng nhập; truyền roles để chỉ cho đúng vai trò vào. */
 export default function ProtectedRoute({ roles }: { roles?: string[] }) {
   const { user, isStaff } = useAuth();
   const location = useLocation();
+  const outletContext = useOutletContext<unknown>();
   const isAdminRoute = location.pathname.startsWith("/quan-tri");
 
   if (!user)
@@ -15,7 +16,8 @@ export default function ProtectedRoute({ roles }: { roles?: string[] }) {
         state={{ from: location.pathname + location.search }}
       />
     );
-  if (roles && !roles.includes(user.role))
+  if (roles && !(roles.some((role) => (user.roles ?? [user.role]).includes(role)) ||
+    (roles.includes("Moderator") && isStaff)))
     return (
       <Navigate
         to="/"
@@ -23,5 +25,5 @@ export default function ProtectedRoute({ roles }: { roles?: string[] }) {
       />
     );
   if (!roles && isStaff) return <Navigate to="/quan-tri" replace />;
-  return <Outlet />;
+  return <Outlet context={outletContext} />;
 }

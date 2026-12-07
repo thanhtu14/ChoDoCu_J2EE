@@ -63,7 +63,7 @@ public class AuthService {
         if(u.getMatKhauHash()==null || !encoder.matches(r.matKhau(),u.getMatKhauHash())) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Email hoặc mật khẩu không đúng.");
         if(u.getTrangThai()!=TrangThaiNguoiDung.HOAT_DONG) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Tài khoản đã bị khóa.");
         boolean client=u.getVaiTros().stream().anyMatch(role -> AppRoles.USER.equals(role.getMaVaiTro()));
-        boolean staff=u.getVaiTros().stream().anyMatch(role -> AppRoles.ADMIN.equals(role.getMaVaiTro()) || AppRoles.MODERATOR.equals(role.getMaVaiTro()));
+        boolean staff=laNhanVien(u);
         if(!client || staff) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Bạn không thể đăng nhập bằng tài khoản quản trị. Vui lòng dùng cổng quản trị.");
         return taoResponse(u);
     }
@@ -73,7 +73,7 @@ public class AuthService {
         NguoiDung u=users.findByEmailIgnoreCase(r.email().trim()).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Email hoặc mật khẩu không đúng."));
         if(u.getMatKhauHash()==null || !encoder.matches(r.matKhau(),u.getMatKhauHash())) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Email hoặc mật khẩu không đúng.");
         if(u.getTrangThai()!=TrangThaiNguoiDung.HOAT_DONG) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Tài khoản đã bị khóa.");
-        boolean staff=u.getVaiTros().stream().anyMatch(role -> AppRoles.ADMIN.equals(role.getMaVaiTro()) || AppRoles.MODERATOR.equals(role.getMaVaiTro()));
+        boolean staff=laNhanVien(u);
         if(!staff) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Tài khoản này không có quyền truy cập cổng quản trị.");
         return taoResponse(u);
     }
@@ -107,6 +107,15 @@ public class AuthService {
         return roles.findByMaVaiTro(AppRoles.USER).orElseThrow(() -> new IllegalStateException("Thiếu vai trò User trong vaiTro; hãy chạy ChoDoCu_Seed.sql."));
     }
 
+    private static boolean laNhanVien(NguoiDung user) {
+        return user.getVaiTros().stream().anyMatch(role -> !AppRoles.USER.equals(role.getMaVaiTro()));
+    }
+
+    private static String vaiTroChinh(List<String> roleNames) {
+        return roleNames.stream().filter(role -> !AppRoles.USER.equals(role)).findFirst()
+                .orElse(roleNames.isEmpty() ? AppRoles.USER : roleNames.get(0));
+    }
+
     private AuthResponse taoResponse(NguoiDung u) {
         List<String> roleNames=u.getVaiTros().stream().map(VaiTro::getMaVaiTro).sorted().toList();
         List<String> permissions=u.getVaiTros().stream().flatMap(r->r.getMaChucNangs().stream()).distinct().sorted().toList();
@@ -114,6 +123,6 @@ public class AuthService {
         String token=Jwts.builder().issuer(issuer).audience().add(audience).and().subject(u.getId().toString()).claim("name",u.getHoTen())
            .claim("email",u.getEmail()).claim("roles",roleNames).claim("permissions",permissions).issuedAt(new Date()).expiration(Date.from(expires))
            .signWith(Keys.hmacShaKeyFor(key.getBytes(StandardCharsets.UTF_8))).compact();
-        return new AuthResponse(token,expires,u.getId(),u.getHoTen(),u.getEmail(),roleNames.isEmpty()?AppRoles.USER:roleNames.get(0),roleNames,permissions);
+        return new AuthResponse(token,expires,u.getId(),u.getHoTen(),u.getEmail(),vaiTroChinh(roleNames),roleNames,permissions);
     }
 }

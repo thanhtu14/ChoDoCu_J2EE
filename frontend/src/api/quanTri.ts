@@ -1,5 +1,5 @@
 import client from "./client";
-import type { NguoiDungListItem, PagedResult, PhanQuyenNguoiDung, QuyenItem, VaiTroItem } from "../types";
+import type { NguoiDungListItem, PhanQuyenNguoiDung, QuyenItem, VaiTroItem } from "../types";
 
 export const adminDashboardApi = {
   posts: (range: { from: string; to: string }) => client.get<any>("/bai-dang/quan-tri/dashboard", { params: range }).then((r) => r.data),
@@ -12,10 +12,20 @@ export const adminDashboardApi = {
 };
 
 export const quanTriNguoiDungApi = {
-  danhSach: (params: { keyword?: string; trangThai?: string; role?: string; page: number; pageSize: number }) =>
-    client.get<PagedResult<NguoiDungListItem>>("/nguoi-dung", { params }).then((r) => r.data),
-  khoa: (id: number) => client.put(`/nguoi-dung/${id}/khoa`).then(() => undefined),
-  moKhoa: (id: number) => client.put(`/nguoi-dung/${id}/mo-khoa`).then(() => undefined),
+  danhSach: () => client.get<NguoiDungListItem[]>("/quan-tri/nguoi-dung").then((r) => r.data),
+  taoNhanVien: (data: { hoTen: string; email: string; soDienThoai?: string; matKhau: string; maVaiTro: string }) =>
+    client.post<NguoiDungListItem>("/quan-tri/nguoi-dung/nhan-vien", data).then((r) => r.data),
+  thongKe: async () => {
+    const [tong, hoatDong, tamKhoa, dangKyMoiTrongThang] = await Promise.all([
+      client.get<number>("/quan-tri/nguoi-dung/thong-ke/tong"),
+      client.get<number>("/quan-tri/nguoi-dung/thong-ke/hoat-dong"),
+      client.get<number>("/quan-tri/nguoi-dung/thong-ke/tam-khoa"),
+      client.get<number>("/quan-tri/nguoi-dung/thong-ke/dang-ky-moi-trong-thang"),
+    ]);
+    return { tong: tong.data, hoatDong: hoatDong.data, tamKhoa: tamKhoa.data, dangKyMoiTrongThang: dangKyMoiTrongThang.data };
+  },
+  khoa: (id: number) => client.put(`/quan-tri/nguoi-dung/${id}/khoa`).then(() => undefined),
+  moKhoa: (id: number) => client.put(`/quan-tri/nguoi-dung/${id}/mo-khoa`).then(() => undefined),
 };
 
 export const phanQuyenApi = {
@@ -26,6 +36,6 @@ export const phanQuyenApi = {
     client.put<VaiTroItem>(`/phan-quyen/vai-tro/${id}`, data).then((r) => r.data),
   xoaVaiTro: (id: number) => client.delete(`/phan-quyen/vai-tro/${id}`).then(() => undefined),
   nguoiDung: (id: number) => client.get<PhanQuyenNguoiDung>(`/phan-quyen/nguoi-dung/${id}`).then((r) => r.data),
-  capNhatNguoiDung: (id: number, data: { vaiTro: string[]; quyenRieng: string[] }) =>
+  capNhatNguoiDung: (id: number, data: { vaiTro: string[] }) =>
     client.put<PhanQuyenNguoiDung>(`/phan-quyen/nguoi-dung/${id}`, data).then((r) => r.data),
 };

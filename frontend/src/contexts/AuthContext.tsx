@@ -14,7 +14,7 @@ import { useToast } from "./ToastContext";
 
 interface AuthContextValue {
   user: AuthResponse | null;
-  isStaff: boolean; // Admin hoặc Moderator
+  isStaff: boolean;
   isAdmin: boolean;
   login: (data: DangNhapRequest) => Promise<void>;
   loginAdmin: (data: DangNhapRequest) => Promise<void>;
@@ -97,17 +97,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AuthContextValue>(() => {
     const role = user?.role ?? "";
+    const roles = user?.roles ?? (role ? [role] : []);
+    const permissions = user?.permissions ?? [];
+    const isAdmin = roles.includes("Admin");
+    const isStaff = isAdmin || roles.some((assignedRole) => assignedRole !== "User");
     return {
       user,
-      isAdmin: role === "Admin",
-      isStaff: role === "Admin" || role === "Moderator",
+      isAdmin,
+      isStaff,
       login,
       loginAdmin,
       register,
       loginWithGoogle,
       logout,
       updateUser,
-      hasRole: (...roles: string[]) => roles.includes(role),
+      hasRole: (...requiredRoles: string[]) => requiredRoles.some((item) => roles.includes(item)),
     };
   }, [user, login, loginAdmin, register, loginWithGoogle, logout, updateUser]);
 
